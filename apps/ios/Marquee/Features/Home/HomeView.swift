@@ -109,7 +109,7 @@ struct HomeView: View {
             .accessibilityIdentifier("banner")
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Marquee").font(.titleSerif(40)).foregroundStyle(.amber)
+                Wordmark(size: 40)
                 Text(greeting).font(.subheadline).foregroundStyle(.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

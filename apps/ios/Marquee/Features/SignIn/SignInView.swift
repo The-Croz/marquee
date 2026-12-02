@@ -13,7 +13,7 @@ struct SignInView: View {
         let model = model ?? SignInModel(app: app)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Marquee").font(.titleSerif(44)).foregroundStyle(.amber).padding(.top, 60)
+                Wordmark(size: 44).padding(.top, 60)
                 Text("Sign in").font(.title2.weight(.bold)).foregroundStyle(.textPrimary)
 
                 if let notice = app.notice {

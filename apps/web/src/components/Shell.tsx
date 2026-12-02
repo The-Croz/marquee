@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { LogoMark } from './Logo';
 import type { Role, SessionUser } from '@marquee/shared';
 import { api, queryClient } from '../api';
 import { useQuery } from '@tanstack/react-query';
@@ -238,8 +239,8 @@ function TabCount({ n, tone, label }: { n: number; tone: string; label: string }
 function Wordmark() {
   return (
     <Link to="/" aria-label="Marquee home" className="flex min-h-11 flex-1 items-center gap-2.5 text-text no-underline hover:text-text">
-      <span className="bulb-on size-2.5 rounded-full bg-amber" aria-hidden="true" />
-      <span className="font-display text-[30px] leading-none">Marquee</span>
+      <LogoMark className="h-7 w-auto text-amber" />
+      <span className="pt-1 font-display text-[30px] leading-none tracking-[0.04em]">Marquee</span>
     </Link>
   );
 }

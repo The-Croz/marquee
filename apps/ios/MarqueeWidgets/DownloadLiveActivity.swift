@@ -12,7 +12,7 @@ struct DownloadLiveActivity: Widget {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(context.attributes.title).font(.custom("InstrumentSerif-Regular", size: 24)).lineLimit(1)
+                    Text(context.attributes.title).font(.custom("BebasNeue-Regular", size: 24)).lineLimit(1)
                     Spacer()
                     Text(context.state.done ? "Ready" : "\(Int(context.state.progress * 100))%").font(.headline).foregroundStyle(context.state.done ? teal : blue)
                 }
@@ -25,7 +25,7 @@ struct DownloadLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.attributes.title).font(.custom("InstrumentSerif-Regular", size: 20)).lineLimit(1)
+                    Text(context.attributes.title).font(.custom("BebasNeue-Regular", size: 20)).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(context.state.done ? "Ready" : "\(Int(context.state.progress * 100))%").font(.headline)

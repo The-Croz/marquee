@@ -35,9 +35,9 @@ extension ShapeStyle where Self == Color {
 }
 
 extension Font {
-    /// Instrument Serif, for film and show titles only. Scales with Dynamic Type.
-    static func titleSerif(_ size: CGFloat) -> Font {
-        .custom("InstrumentSerif-Regular", size: size, relativeTo: .largeTitle)
+    /// Bebas Neue, for film and show titles and the wordmark. Scales with Dynamic Type.
+    static func titleDisplay(_ size: CGFloat) -> Font {
+        .custom("BebasNeue-Regular", size: size, relativeTo: .largeTitle)
     }
 }
 

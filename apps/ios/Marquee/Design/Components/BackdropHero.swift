@@ -22,7 +22,7 @@ struct BackdropHero: View {
                     .tracking(1.4)
                     .foregroundStyle(.amberHi)
                 Text(title)
-                    .font(.titleSerif(48))
+                    .font(.titleDisplay(48))
                     .foregroundStyle(.textPrimary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.6)
