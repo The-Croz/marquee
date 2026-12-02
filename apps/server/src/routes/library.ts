@@ -50,7 +50,8 @@ function byOne(c: Ctx, kind: 'movie' | 'series', filter: z.infer<typeof listQuer
 export { KID_MOVIE_RATINGS, KID_TV_RATINGS } from '../discover/kids.js';
 import { KID_MOVIE_RATINGS, KID_TV_RATINGS } from '../discover/kids.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Today's date (YYYY-MM-DD) from the app's clock, so tests can pin it. */
+const today = (c: Ctx) => new Date(c.get('deps').now()).toISOString().slice(0, 10);
 
 export function qualityLabel(f: Pick<MediaFile, 'resolution' | 'hdr'>): string {
   const res = f.resolution === '2160p' ? '4K' : (f.resolution ?? 'Unknown quality');
@@ -317,7 +318,7 @@ function episodeCounts(c: Ctx, seriesIds: number[]) {
   const eps = db.select().from(episodes).where(inArray(episodes.seriesId, seriesIds)).all();
   const files = db.select().from(mediaFiles).where(inArray(mediaFiles.seriesId, seriesIds)).all();
   const have = new Set(files.flatMap((f) => (JSON.parse(f.episodes ?? '[]') as number[]).map((n) => `${f.seriesId}:${f.season}:${n}`)));
-  const t = today();
+  const t = today(c);
   for (const e of eps) {
     if (e.season === 0) continue;
     const row = counts.get(e.seriesId) ?? { have: 0, aired: 0, missingWanted: 0 };
@@ -400,7 +401,7 @@ showRoutes.get('/:id{[0-9]+}', (c) => {
   const files = db.select().from(mediaFiles).where(eq(mediaFiles.seriesId, s.id)).all();
   const fileFor = new Map<string, MediaFile>();
   for (const f of files) for (const n of JSON.parse(f.episodes ?? '[]') as number[]) fileFor.set(`${f.season}:${n}`, f);
-  const t = today();
+  const t = today(c);
   const seasons = new Map<number, SeasonView>();
   for (const e of eps) {
     const f = fileFor.get(`${e.season}:${e.episode}`);
