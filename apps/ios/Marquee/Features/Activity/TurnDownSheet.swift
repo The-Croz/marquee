@@ -15,7 +15,7 @@ struct TurnDownSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(Format.requestTitle(request)).font(.titleSerif(30)).foregroundStyle(.textPrimary)
+                    Text(Format.requestTitle(request)).font(.titleDisplay(30)).foregroundStyle(.textPrimary)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Why? \(request.requestedBy?.name ?? "They") will see this.").font(.footnote.weight(.semibold)).foregroundStyle(.soft)
                         TextField("For example: we have it on disc", text: $reason, axis: .vertical)

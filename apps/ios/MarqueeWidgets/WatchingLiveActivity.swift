@@ -11,7 +11,7 @@ struct WatchingLiveActivity: Widget {
         ActivityConfiguration(for: WatchingActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(context.attributes.title).font(.custom("InstrumentSerif-Regular", size: 24)).lineLimit(1)
+                    Text(context.attributes.title).font(.custom("BebasNeue-Regular", size: 24)).lineLimit(1)
                     Spacer()
                     Text(context.state.status).font(.caption.weight(.semibold)).foregroundStyle(teal).lineLimit(1)
                 }
@@ -25,7 +25,7 @@ struct WatchingLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.attributes.title).font(.custom("InstrumentSerif-Regular", size: 20)).lineLimit(1)
+                    Text(context.attributes.title).font(.custom("BebasNeue-Regular", size: 20)).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text("\(Int(context.state.progress * 100))%").font(.headline)

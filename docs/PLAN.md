@@ -344,6 +344,11 @@ Every page walked at 375px in the demo (and the main ones at desktop width). Not
 - Discover's banner is shorter on phones (smaller title, two lines of description, no genres). Library's add box no longer leaves a gap on phones (`PageHeader` `actionsWideOnly`). Home's This week says a note once when every card shares it.
 - Watching says "Nothing watched yet…" instead of empty charts; Quality's New profile form opens from a button; Settings → Users won't let you change your own role; Home's setup checklist uses a › button on phones so step names don't wrap.
 
+### New mark and title font (Dec 2026) ✅
+
+- **Logo:** the Streamline M, an M in three parallel bands like the speed lines on 1930s Moderne marquees (the pointed corners are part of it). Web: `components/Logo.tsx` (`LogoMark`, the middle band is masked out so it sits on any background), in the header and on the sign-in pages, plus `favicon.svg` and `icon-512.png`. iPhone: `Design/Components/LogoMark.swift` (`LogoMark`, `Wordmark`) and the app icon. Same geometry on both; the app icon keeps even padding around the points.
+- **Title font:** Bebas Neue replaces Instrument Serif for titles and the wordmark (web `--font-display`, iPhone `Font.titleDisplay`, Lock Screen cards).
+
 ## Replace everything ✅ (gaps from the replacement audit)
 
 [`docs/design/replacement-audit-2026-11.md`](design/replacement-audit-2026-11.md) compares Radarr, Sonarr, Prowlarr, Seerr, Tautulli, WatchState, Profilarr and their helpers screen by screen, with Josh's decisions (2026-11-22). Seven rounds; **1 (backups, logs, Health page, disk space) and 2 (unpack .rar, Never pick list, one History page) come before Radarr and Sonarr are turned off.** Then library care (remove, rename with preview, manual import, subtitles along), getting titles in (show presets, collections, Plex watchlist and Trakt/IMDb/Letterboxd lists), profiles (Dictionarry as the default database with TRaSH kept, rule updates in the app, own rules, test a name), family (Something wrong?, webhook, iCal) and watching (sync on stop, resume points, Tautulli import).

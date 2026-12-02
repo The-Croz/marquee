@@ -14,7 +14,7 @@ struct AddressView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Marquee").font(.titleSerif(44)).foregroundStyle(.amber).padding(.top, 60)
+                Wordmark(size: 44).padding(.top, 60)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Where is Marquee?").font(.title2.weight(.bold)).foregroundStyle(.textPrimary)
                     Text("Use the address you open Marquee at on your computer.").font(.subheadline).foregroundStyle(.muted)

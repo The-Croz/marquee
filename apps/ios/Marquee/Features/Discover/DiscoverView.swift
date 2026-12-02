@@ -73,7 +73,7 @@ struct DiscoverView: View {
                         .overlay(alignment: .bottomLeading) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text((card.badge ?? (card.isMovie ? "Movie" : "Show")).uppercased()).font(.caption2.weight(.bold)).tracking(1.2).foregroundStyle(.amberHi)
-                                Text(card.title).font(.titleSerif(34)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
+                                Text(card.title).font(.titleDisplay(34)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
                                 Text(stateLine(card)).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
                             }
                             .padding(16)

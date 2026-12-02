@@ -57,7 +57,7 @@ struct CastRow: View {
     /// Two letters on grey while there's no photo (the web does the same).
     private func initials(_ name: String) -> some View {
         Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
-            .font(.titleSerif(22)).foregroundStyle(.dim)
+            .font(.titleDisplay(22)).foregroundStyle(.dim)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.raised)
     }

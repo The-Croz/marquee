@@ -23,7 +23,7 @@ struct EpisodeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(episode.title ?? "Episode \(episode.episode)").font(.titleSerif(30)).foregroundStyle(.textPrimary)
+                    Text(episode.title ?? "Episode \(episode.episode)").font(.titleDisplay(30)).foregroundStyle(.textPrimary)
                     Text("Season \(season) · Episode \(episode.episode)" + (episode.airDate.map { " · \($0)" } ?? "")).font(.footnote).foregroundStyle(.muted)
                     if let overview = detail.value?.overview { Text(overview).font(.subheadline).foregroundStyle(.soft) }
 

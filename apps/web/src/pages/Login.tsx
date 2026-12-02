@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { LogoMark } from '../components/Logo';
 import { useQuery } from '@tanstack/react-query';
 import type { SessionUser, SignInWall } from '@marquee/shared';
 import { api, ApiFailure, refreshAuth, useAuthStatus } from '../api';
@@ -51,8 +52,8 @@ export function AuthLayout({ children, title, subtitle }: { children: React.Reac
       <div className="relative flex w-full max-w-[420px] flex-col gap-8">
         <div className="flex flex-col items-center gap-3 text-center">
           <span className="flex items-center gap-2.5">
-            <span className="size-3 rounded-full bg-amber" aria-hidden="true" />
-            <span className="font-display text-5xl leading-none">Marquee</span>
+            <LogoMark className="h-11 w-auto text-amber" />
+            <span className="pt-1.5 font-display text-5xl leading-none tracking-[0.04em]">Marquee</span>
           </span>
           <h1 className="m-0 text-xl font-semibold">{title}</h1>
           <p className="m-0 text-sm text-muted">{subtitle}</p>
