@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { LeftOutItem, ScanStatusView, UnmatchedItem } from '@marquee/shared';
+import type { LeftOutItem, MissingFileView, ScanStatusView, UnmatchedItem } from '@marquee/shared';
 import { api, ApiFailure, queryClient } from '../api';
 import { PageHeader } from '../components/Page';
 import { RenameSheet } from '../components/LibraryCare';
@@ -21,11 +21,13 @@ export function LibraryCareHubPage() {
     refetchInterval: (q) => (q.state.data?.running ? 1500 : false),
   });
   const unmatched = useQuery({ queryKey: ['unmatched'], queryFn: () => api<{ items: UnmatchedItem[] }>('/library/unmatched') });
+  const missing = useQuery({ queryKey: ['missing-files'], queryFn: () => api<{ items: MissingFileView[] }>('/library/missing') });
   const leftOut = useQuery({ queryKey: ['left-out'], queryFn: () => api<{ items: LeftOutItem[] }>('/library/left-out') });
 
   const s = scan.data;
   const need = unmatched.data?.items.length ?? 0;
   const out = leftOut.data?.items.length ?? 0;
+  const gone = missing.data?.items.length ?? 0;
 
   async function startScan() {
     setError(null);
@@ -71,7 +73,10 @@ export function LibraryCareHubPage() {
               </Button>
             }
           >
-            Reads your library folders and adds anything new. It runs by itself after each import, and never moves or changes a file.
+            Reads your library folders, adds anything new and notices files that went missing or moved. It runs by itself every 6 hours and after each import, and never moves or changes a file.
+          </Tool>
+          <Tool title="Missing files" to="/library/missing" status={gone === 0 ? 'Nothing is missing' : `${gone} ${gone === 1 ? 'file is' : 'files are'} missing`} tone={gone > 0 ? 'warn' : 'good'}>
+            Files a scan couldn’t find any more. Look for a new copy, or let them go. Marquee never replaces them by itself.
           </Tool>
           <Tool title="Needs a match" to="/library/unmatched" status={need === 0 ? 'Every folder has a match' : `${need} ${need === 1 ? 'folder needs' : 'folders need'} a match`} tone={need > 0 ? 'warn' : 'good'}>
             Folders Marquee couldn’t place. Pick the right movie or show, or leave one out.

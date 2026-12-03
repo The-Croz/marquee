@@ -443,6 +443,62 @@
       "priority": "normal"
     },
     {
+      "key": "files_missing",
+      "group": "Problems",
+      "audience": "admins",
+      "label": "Files went missing from the library",
+      "description": "A library scan couldn’t find files it had before: deleted, or moved somewhere Marquee doesn’t look. Marquee doesn’t replace them by itself.",
+      "vars": [
+        {
+          "key": "count",
+          "label": "How many",
+          "example": "2 files"
+        },
+        {
+          "key": "titles",
+          "label": "Which titles",
+          "example": "Dune: Part Two, Severance S01E02"
+        },
+        {
+          "key": "files",
+          "label": "File names",
+          "example": "Dune Part Two (2024).mkv, Severance - S01E02.mkv"
+        }
+      ],
+      "title": "{{count}} went missing from the library",
+      "body": "{{titles}}. Marquee won’t replace anything by itself: open Missing files to look for a new copy, or let it go.",
+      "image": "",
+      "priority": "normal"
+    },
+    {
+      "key": "files_moved",
+      "group": "Problems",
+      "audience": "admins",
+      "label": "Files were renamed or moved",
+      "description": "A library scan found files under a new name or in a new folder. Marquee follows them; nothing needs doing.",
+      "vars": [
+        {
+          "key": "count",
+          "label": "How many",
+          "example": "1 file"
+        },
+        {
+          "key": "titles",
+          "label": "Which titles",
+          "example": "Dune: Part Two"
+        },
+        {
+          "key": "files",
+          "label": "Old and new names",
+          "example": "Dune.2024.mkv → Dune Part Two (2024).mkv"
+        }
+      ],
+      "title": "{{count}} renamed or moved",
+      "body": "{{files}}. Marquee found them in their new place, so nothing needs doing.",
+      "image": "",
+      "priority": "normal"
+    },
+    {
       "key": "stream_started",
       "group": "Watching",
       "audience": "admins",
@@ -1028,6 +1084,8 @@
     "downloader_problem",
     "media_server_problem",
     "disk_low",
+    "files_missing",
+    "files_moved",
     "issue_reported",
     "issue_comment",
     "issue_reply",

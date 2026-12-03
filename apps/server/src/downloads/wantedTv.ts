@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { downloads, episodes, mediaFiles, series, type Episode, type Series } from '../db/schema.js';
+import { heldEpisodeKeys } from '../library/missingFiles.js';
 import { normalizeTitle } from '../releases/decide.js';
 import { parseRelease } from '../releases/parse.js';
 import { doneUpgrading, judgeFile, worstFile } from '../releases/upgrade.js';
@@ -85,6 +86,8 @@ class Library {
       const eps = d.episodes ? (JSON.parse(d.episodes) as number[]) : ['*'];
       for (const e of eps) this.busy.add(`${d.seriesId}:${d.season}:${e}`);
     }
+    // An episode whose file went missing waits for an admin to say "Look for a new copy" (Library care → Missing files).
+    for (const k of heldEpisodeKeys(db, seriesIds)) this.busy.add(k);
   }
 
   /** With no episode: is anything in the season on the way (a whole-season copy would clash with it)? */

@@ -842,6 +842,25 @@ export const migrations: string[] = [
   );
   CREATE UNIQUE INDEX live_streams_one ON live_streams (stream_ref, device_id);
   `,
+  // Files that disappeared from the library folders, kept until they come back or an admin decides what to do.
+  // Places that already hear about problems hear about these too.
+  `
+  CREATE TABLE missing_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path TEXT NOT NULL UNIQUE,
+    movie_id INTEGER REFERENCES movies (id) ON DELETE CASCADE,
+    series_id INTEGER REFERENCES series (id) ON DELETE CASCADE,
+    season INTEGER,
+    episodes TEXT,
+    size INTEGER NOT NULL,
+    resolution TEXT,
+    missing_since INTEGER NOT NULL
+  );
+  UPDATE notification_channels SET events = json_insert(json_insert(events, '$[#]', 'files_missing'), '$[#]', 'files_moved')
+    WHERE EXISTS (SELECT 1 FROM json_each(notification_channels.events) e WHERE e.value = 'media_server_problem');
+  UPDATE devices SET push_events = json_insert(json_insert(push_events, '$[#]', 'files_missing'), '$[#]', 'files_moved')
+    WHERE push_events IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(devices.push_events) e WHERE e.value = 'media_server_problem');
+  `,
 ];
 
 export interface OpenOptions {

@@ -83,7 +83,7 @@ const clients = {
 const bundledSolver = new BundledSolver(process.env.MARQUEE_SOLVER_BIN ?? null, config.dataDir);
 const sources = new SourceService(db, clients, Date.now, undefined, bundledSolver);
 
-const appScanner = new LibraryScanner(db);
+const appScanner = new LibraryScanner(db, Date.now, () => ({ db, push: clients.push, now: Date.now, baseUrl: () => config.baseUrl ?? null }));
 const jobs = new Jobs(db, Date.now);
 // Follows Plex and Jellyfin: their live lines, plus a quick look while anything is playing.
 // Watched sync runs shortly after a play stops (the live line tells us), as well as every 30 minutes.

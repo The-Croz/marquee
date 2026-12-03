@@ -4,7 +4,8 @@ import { HttpError, type Deps } from '../http.js';
 import { readDownloader } from '../downloads/service.js';
 import { lookForWanted } from '../downloads/wanted.js';
 import { lookForWantedTv } from '../downloads/wantedTv.js';
-import { setMoviesWanted, setShowsWanted } from './wanted.js';
+import { setEpisodeWanted, setMoviesWanted, setShowsWanted } from './wanted.js';
+import { forgetMissingFor } from './missingFiles.js';
 
 /**
  * "Look for these" on picked Library titles: they become Wanted and Marquee
@@ -20,10 +21,21 @@ export async function lookNowDone(): Promise<void> {
   while (running.size) await Promise.allSettled([...running]);
 }
 
-export function lookNow(deps: Deps, kind: 'movie' | 'series', ids: number[]): { searching: number; message: string } {
-  const { db, clients, sources, now } = deps;
+export function canSearch({ db, sources }: Pick<Deps, 'db' | 'sources'>): void {
   if (!readDownloader(db).url) throw new HttpError(409, 'no_downloader', 'Connect qBittorrent first, in Settings → Downloader, so Marquee can send what it finds.');
   if (!sources.view().sources.some((s) => s.enabled)) throw new HttpError(409, 'no_sources', 'There are no Sources to search yet. Add some in Settings → Sources.');
+}
+
+function inBackground(job: Promise<void>): void {
+  running.add(job);
+  void job.finally(() => running.delete(job));
+}
+
+export function lookNow(deps: Deps, kind: 'movie' | 'series', ids: number[]): { searching: number; message: string } {
+  const { db, clients, sources, now } = deps;
+  canSearch(deps);
+  // Asking by hand settles any files of these titles that went missing: Marquee may now replace them.
+  forgetMissingFor(db, kind, ids);
   if (kind === 'movie') setMoviesWanted(db, ids, true);
   else setShowsWanted(db, ids, true);
   const col = kind === 'movie' ? mediaFiles.movieId : mediaFiles.seriesId;
@@ -42,8 +54,19 @@ export function lookNow(deps: Deps, kind: 'movie' | 'series', ids: number[]): { 
       }
     }
   })();
-  running.add(job);
-  void job.finally(() => running.delete(job));
+  inBackground(job);
   const noun = kind === 'movie' ? (ids.length === 1 ? 'movie' : 'movies') : ids.length === 1 ? 'show' : 'shows';
   return { searching: ids.length, message: `Looking for ${ids.length} ${noun} now. Anything Marquee sends shows up in Downloads.` };
+}
+
+/** "Look for a new copy" of some episodes of a show: they become wanted and Marquee searches for the show's missing episodes now. */
+export function lookForEpisodesNow(deps: Deps, seriesId: number, season: number, eps: number[]): void {
+  const { db, clients, sources, now } = deps;
+  canSearch(deps);
+  for (const e of eps) setEpisodeWanted(db, seriesId, season, e, true);
+  inBackground(
+    lookForWantedTv({ db, clients, sources, now, only: { id: seriesId }, manual: true }, 'missing')
+      .then(() => undefined)
+      .catch((err) => console.warn(`[look now] show ${seriesId}: ${(err as Error).message}`)),
+  );
 }

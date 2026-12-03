@@ -395,7 +395,7 @@ const app = createApp({
   plex: () => new PlexClient(plexClientId(db)),
   loginLimiter: new RateLimiter(100, 60_000),
   clients,
-  scanner: new LibraryScanner(db),
+  scanner: new LibraryScanner(db, Date.now, () => ({ db, push: clients.push, now: Date.now, baseUrl: () => null })),
   sources: new SourceService(db, clients),
   jobs,
   logs: serverLog,

@@ -471,8 +471,29 @@ export interface ScanStatusView {
   total: number;
   matched: number;
   unmatched: number;
+  /** Files this scan couldn't find any more (now on the missing list), and ones it found under a new name or folder. */
+  missing: number;
+  moved: number;
   warnings: string[];
   error: string | null;
+}
+
+/** A file that disappeared from the library folders (Library care → Missing files). */
+export interface MissingFileView {
+  id: number;
+  kind: 'movie' | 'episode';
+  /** The movie, or the show. */
+  title: string;
+  /** Which episodes, like "S01E02", for a show. */
+  detail: string | null;
+  href: string;
+  posterPath: string | null;
+  /** Where it was. */
+  path: string;
+  name: string;
+  sizeBytes: number;
+  resolution: string | null;
+  missingSince: number;
 }
 
 export interface QualityView {

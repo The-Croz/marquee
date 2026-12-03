@@ -4,6 +4,8 @@ import { and, eq, inArray, isNotNull, like, lt } from 'drizzle-orm';
 import { getSetting, setSetting, type Db } from '../db/index.js';
 import { episodes, leftOut, mediaFiles, movies, scanItems, series, type Movie, type Series } from '../db/schema.js';
 import { isLeftOut } from './leftOut.js';
+import { settleGoneFiles, tellAboutGone } from './missingFiles.js';
+import type { NotifyDeps } from '../notify/service.js';
 import { TmdbError, type TmdbApi, type TmdbSearchResult } from './tmdb.js';
 import type { ArrApi, ArrTitle } from './arr.js';
 import { chooseProfile, factsFrom } from '../releases/choose.js';
@@ -40,6 +42,8 @@ export interface ScanStatus {
   total: number;
   matched: number;
   unmatched: number;
+  missing: number;
+  moved: number;
   warnings: string[];
   error: string | null;
 }
@@ -139,12 +143,14 @@ function unmatchedReason(dead: string[], candidates: TmdbSearchResult[]): string
 const LAST_SCAN = 'library.last_scan_at';
 
 export class LibraryScanner {
-  status: ScanStatus = { running: false, phase: 'idle', startedAt: null, finishedAt: null, processed: 0, total: 0, matched: 0, unmatched: 0, warnings: [], error: null };
+  status: ScanStatus = { running: false, phase: 'idle', startedAt: null, finishedAt: null, processed: 0, total: 0, matched: 0, unmatched: 0, missing: 0, moved: 0, warnings: [], error: null };
   private current: Promise<void> | null = null;
 
   constructor(
     private readonly db: Db,
     private readonly now: () => number = Date.now,
+    /** Where to tell admins about files that went missing or moved (none: nobody is told). */
+    private readonly notify: () => NotifyDeps | null = () => null,
   ) {
     // The status lives in memory, so after a restart remember that a scan has
     // run before (or that files are already known) instead of asking again.
@@ -163,7 +169,7 @@ export class LibraryScanner {
     if (this.current) return this.current;
     // Strictly after the last scan finished, so files it saw count as "seen before this scan" even within the same millisecond.
     const startedAt = Math.max(this.now(), (this.status.finishedAt ?? 0) + 1);
-    this.status = { running: true, phase: 'preparing', startedAt, finishedAt: null, processed: 0, total: 0, matched: 0, unmatched: 0, warnings: [], error: null };
+    this.status = { running: true, phase: 'preparing', startedAt, finishedAt: null, processed: 0, total: 0, matched: 0, unmatched: 0, missing: 0, moved: 0, warnings: [], error: null };
     this.current = this.run(sources)
       .then(() => {
         this.status.phase = 'done';
@@ -199,6 +205,7 @@ export class LibraryScanner {
 
   private async run(src: ScanSources): Promise<void> {
     const startedAt = this.status.startedAt!;
+    const knownBefore = new Set(this.db.select({ path: mediaFiles.path }).from(mediaFiles).all().map((r) => r.path));
 
     const [movieDirs, showDirs] = await Promise.all([this.titleEntries(src.moviesRoot, 'Movies'), this.titleEntries(src.tvRoot, 'TV')]);
     const [radarr, sonarr] = await Promise.all([this.arrHints(src.radarr, 'Radarr'), this.arrHints(src.sonarr, 'Sonarr')]);
@@ -216,14 +223,29 @@ export class LibraryScanner {
       this.status.processed++;
     });
 
-    // Forget files and unmatched folders that weren't seen this time (deleted or renamed on disk).
+    // Files that weren't seen this time were deleted, renamed or moved on disk: sort them out and say so.
     // Only Marquee's records change; nothing on disk is touched.
     this.status.phase = 'cleanup';
-    for (const root of [src.moviesRoot, src.tvRoot]) {
+    const roots: string[] = [];
+    for (const [root, entries, label] of [[src.moviesRoot, movieDirs, 'Movies'], [src.tvRoot, showDirs, 'TV']] as const) {
       const prefix = root.replace(/\/+$/, '') + '/%';
-      this.db.delete(mediaFiles).where(and(like(mediaFiles.path, prefix), lt(mediaFiles.seenAt, startedAt))).run();
+      // An empty or unreadable library folder is far more likely a disk that isn't mounted than a library
+      // deleted in one go: keep every record, so nothing is reported missing (or searched for) by mistake.
+      const hadFiles = !!this.db.select({ id: mediaFiles.id }).from(mediaFiles).where(like(mediaFiles.path, prefix)).limit(1).get();
+      if (entries.length === 0 && hadFiles) {
+        this.warn(`The ${label} folder ${root} looks empty, so Marquee kept what it knew about it. If a disk or share isn't mounted, mount it and scan again.`);
+        continue;
+      }
+      roots.push(root);
       this.db.delete(scanItems).where(and(like(scanItems.path, prefix), lt(scanItems.seenAt, startedAt))).run();
     }
+    const gone = settleGoneFiles(this.db, { roots, startedAt, knownBefore, now: this.now() });
+    this.status.missing = gone.missing.length;
+    this.status.moved = gone.moved.length;
+    for (const m of gone.moved) console.log(`[scan] moved: ${m.from.path} → ${m.to.path}`);
+    for (const m of gone.missing) console.warn(`[scan] missing: ${m.path}`);
+    const notify = this.notify();
+    if (notify && (gone.missing.length || gone.moved.length)) await tellAboutGone(notify, gone).catch((err: Error) => console.error('[scan] couldn’t send the missing-files message:', err.message));
   }
 
   /** Top-level folders (and loose video files) in a library root. */

@@ -206,6 +206,21 @@ export const mediaFiles = sqliteTable('media_files', {
   seenAt: integer('seen_at').notNull(),
 });
 
+/** Files that disappeared from the library folders: kept until they come back, or an admin looks for a new copy or lets them go. */
+export const missingFiles = sqliteTable('missing_files', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  path: text('path').notNull().unique(),
+  movieId: integer('movie_id').references(() => movies.id, { onDelete: 'cascade' }),
+  seriesId: integer('series_id').references(() => series.id, { onDelete: 'cascade' }),
+  season: integer('season'),
+  /** JSON array of episode numbers the file had */
+  episodes: text('episodes'),
+  size: integer('size').notNull(),
+  resolution: text('resolution'),
+  missingSince: integer('missing_since').notNull(),
+});
+export type MissingFile = typeof missingFiles.$inferSelect;
+
 /** Folders the scanner couldn't match on its own. */
 export const scanItems = sqliteTable('scan_items', {
   id: integer('id').primaryKey({ autoIncrement: true }),
