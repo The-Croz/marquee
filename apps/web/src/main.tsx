@@ -28,6 +28,7 @@ import { LibraryHome, LibraryPage, LibraryRedirect } from './pages/Library';
 import { DiscoverTitlePage, MovieDetailPage, ShowDetailPage } from './pages/Title';
 import { TmdbPersonPage } from './pages/TmdbPerson';
 import { UnmatchedPage } from './pages/Unmatched';
+import { MissingFilesPage } from './pages/MissingFiles';
 import { ManualImportPage } from './pages/ManualImport';
 import { LeftOutPage } from './pages/LeftOut';
 import { CleanupPage } from './pages/Cleanup';
@@ -70,6 +71,7 @@ const router = createBrowserRouter([
       { path: 'shows', element: <LibraryRedirect to="shows" /> },
       { path: 'shows/:id', element: <ShowDetailPage /> },
       { path: 'library/care', element: <RequireUser render={(s) => <AdminOnly status={s}><LibraryCareHubPage /></AdminOnly>} /> },
+      { path: 'library/missing', element: <RequireUser render={(s) => <AdminOnly status={s}><MissingFilesPage /></AdminOnly>} /> },
       { path: 'library/unmatched', element: <RequireUser render={(s) => <AdminOnly status={s}><UnmatchedPage /></AdminOnly>} /> },
       { path: 'library/import', element: <RequireUser render={(s) => <AdminOnly status={s}><ManualImportPage /></AdminOnly>} /> },
       { path: 'library/unwatched', element: <RequireUser render={(s) => <AdminOnly status={s}><UnwatchedPage /></AdminOnly>} /> },

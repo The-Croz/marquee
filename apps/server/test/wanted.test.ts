@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import type { AutomationView, LibraryCard, ShowDetail, WantedRunView } from '@marquee/shared';
+import type { AutomationView, LibraryCard, MissingFileView, ShowDetail, WantedRunView } from '@marquee/shared';
 import { schema } from '../src/db/index.js';
 import { lookForWanted } from '../src/downloads/wanted.js';
 import { catchNewEpisodes, lookForWantedTv } from '../src/downloads/wantedTv.js';
@@ -8,6 +8,7 @@ import { FakeQbit, fakeFetchTorrent } from './fakes/qbittorrent.js';
 import { FakeSites, release } from './fakes/sources.js';
 import { FakeTmdb } from './fakes/tmdb.js';
 import { call, makeApp, setupAdmin } from './helpers.js';
+import { lookNowDone } from '../src/library/lookNow.js';
 
 const GB = 1024 ** 3;
 const UP_1080 = 'Up.2009.1080p.BluRay.x264-GRP';
@@ -189,5 +190,78 @@ describe('Movies that aren’t out yet', () => {
     expect((await lookForWanted(t.deps(), 'missing')).searched).toBe(0);
     t.later(81 * 86_400_000);
     expect((await lookForWanted(t.deps(), 'missing')).searched).toBe(1);
+  });
+});
+
+describe('Files that went missing', () => {
+  const missing = (t: Awaited<ReturnType<typeof setup>>, v: { movieId?: number; seriesId?: number; season?: number; episodes?: number[] }) =>
+    t.db
+      .insert(schema.missingFiles)
+      .values({ path: `/data/media/x-${Math.random()}.mkv`, movieId: v.movieId ?? null, seriesId: v.seriesId ?? null, season: v.season ?? null, episodes: v.episodes ? JSON.stringify(v.episodes) : null, size: GB, missingSince: 1 })
+      .returning()
+      .get();
+
+  it('automatic searches leave a missing movie alone until an admin asks', async () => {
+    const t = await setup();
+    await t.put(`/api/movies/${t.up.id}/wanted`, { wanted: true });
+    const row = missing(t, { movieId: t.up.id });
+    expect((await lookForWanted(t.deps(), 'missing')).searched).toBe(0);
+    const look = await call(t.app, 'POST', `/api/library/missing/${row.id}/look`, {}, t.cookie);
+    expect(look.status).toBe(202);
+    await lookNowDone();
+    expect(t.sent()).toEqual([UP_1080]);
+    expect(t.db.select().from(schema.missingFiles).all()).toEqual([]);
+  });
+
+  it('automatic TV searches skip missing episodes, and Look for a new copy finds just those', async () => {
+    const t = await setup();
+    await t.put(`/api/shows/${t.sev.id}/wanted`, { wanted: true });
+    // Season 1 is on disk except for the missing episode; season 2 is left out.
+    for (const e of [1, 2, 3, 4]) if (e !== 2) t.db.insert(schema.mediaFiles).values({ path: `/tv/sev/S01E0${e}.mkv`, seriesId: t.sev.id, season: 1, episodes: `[${e}]`, size: GB, mtime: 0, addedAt: 0, seenAt: 0 }).run();
+    await t.put(`/api/shows/${t.sev.id}/seasons/2/wanted`, { wanted: false });
+    const row = missing(t, { seriesId: t.sev.id, season: 1, episodes: [2] });
+    expect((await lookForWantedTv(t.deps(), 'missing')).searched).toBe(0);
+    expect((await catchNewEpisodes(t.deps())).sent).toEqual([]);
+    await call(t.app, 'POST', `/api/library/missing/${row.id}/look`, {}, t.cookie);
+    await lookNowDone();
+    expect(t.db.select().from(schema.missingFiles).all()).toEqual([]);
+    const e2 = t.db.select().from(schema.episodes).all().find((e) => e.seriesId === t.sev.id && e.season === 1 && e.episode === 2)!;
+    expect(e2.lastSearchedAt).not.toBeNull();
+  });
+
+  it('Let it go stops wanting it and takes it off the list', async () => {
+    const t = await setup();
+    await t.put(`/api/movies/${t.dune.id}/wanted`, { wanted: true });
+    await t.put(`/api/shows/${t.sev.id}/wanted`, { wanted: true });
+    const a = missing(t, { movieId: t.dune.id });
+    const b = missing(t, { seriesId: t.sev.id, season: 1, episodes: [3] });
+    const list = (await call(t.app, 'GET', '/api/library/missing', undefined, t.cookie)).body.items as MissingFileView[];
+    expect(list.map((m) => [m.title, m.detail])).toEqual(expect.arrayContaining([['Dune: Part Two (2024)', null], ['Severance', 'S01E03']]));
+    expect((await call(t.app, 'POST', `/api/library/missing/${a.id}/let-go`, {}, t.cookie)).body.message).toMatch(/Let Dune: Part Two \(2024\) go/);
+    await call(t.app, 'POST', `/api/library/missing/${b.id}/let-go`, {}, t.cookie);
+    expect(t.db.select().from(schema.movies).where(eq(schema.movies.id, t.dune.id)).get()!.monitored).toBe(false);
+    const ep = t.db.select().from(schema.episodes).all().find((e) => e.seriesId === t.sev.id && e.season === 1 && e.episode === 3)!;
+    expect(ep.monitored).toBe(false);
+    expect(t.db.select().from(schema.missingFiles).all()).toEqual([]);
+    expect((await call(t.app, 'POST', `/api/library/missing/${a.id}/let-go`, {}, t.cookie)).status).toBe(404);
+  });
+
+  it('Look for a new copy says what to do without a downloader, and keeps the file on the list', async () => {
+    const t = makeApp();
+    const cookie = await setupAdmin(t.app);
+    const m = t.db.insert(schema.movies).values({ tmdbId: 1, title: 'Up', sortTitle: 'up', year: 2009, profile: 'cinema', addedAt: 0, refreshedAt: 0 }).returning().get();
+    const row = t.db.insert(schema.missingFiles).values({ path: '/data/media/movies/Up/Up.mkv', movieId: m.id, size: GB, missingSince: 1 }).returning().get();
+    const res = await call(t.app, 'POST', `/api/library/missing/${row.id}/look`, {}, cookie);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message ?? res.body.message).toMatch(/Connect qBittorrent/);
+    expect(t.db.select().from(schema.missingFiles).all()).toHaveLength(1);
+  });
+
+  it('only admins see or change the list', async () => {
+    const t = await setup();
+    await call(t.app, 'POST', '/api/users', { username: 'sam', displayName: 'Sam', password: 'sam long password', role: 'member' }, t.cookie);
+    const sam = (await call(t.app, 'POST', '/api/auth/login', { username: 'sam', password: 'sam long password' })).cookie;
+    expect((await call(t.app, 'GET', '/api/library/missing', undefined, sam)).status).toBe(403);
+    expect((await call(t.app, 'POST', '/api/library/missing/1/let-go', {}, sam)).status).toBe(403);
   });
 });

@@ -115,8 +115,8 @@
     {
       "id": "scan",
       "label": "Read the library folders",
-      "description": "Finds new movie and show files on disk and works out what each one is. Never changes a file.",
-      "every": "Only when you ask",
+      "description": "Every 6 hours, finds new movie and show files on disk and works out what each one is, and tells admins about files that went missing or moved. Never changes a file.",
+      "every": "Every 6 hours",
       "tone": "ok",
       "running": false,
       "off": null,
@@ -124,7 +124,7 @@
       "lastFinishedAt": null,
       "lastOk": null,
       "lastMessage": null,
-      "nextAt": null
+      "nextAt": 1795609800000
     },
     {
       "id": "lists",

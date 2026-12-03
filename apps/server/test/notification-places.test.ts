@@ -99,7 +99,7 @@ describe('updating to separate ticks', () => {
     const mine = migrations.findIndex((m) => m.includes('UPDATE notification_channels SET events')) + 1;
     raw.exec(`DELETE FROM schema_migrations WHERE version >= ${mine}`);
     // Undo what came after it.
-    for (const sql of ['DROP TABLE live_streams', 'DROP TABLE live_starts', 'DROP TABLE live_start_tokens', 'ALTER TABLE devices DROP COLUMN live_watching', 'ALTER TABLE devices DROP COLUMN live_downloads', 'ALTER TABLE users DROP COLUMN oidc_avatar', 'ALTER TABLE users DROP COLUMN plex_avatar']) raw.exec(sql);
+    for (const sql of ['DROP TABLE missing_files', 'DROP TABLE live_streams', 'DROP TABLE live_starts', 'DROP TABLE live_start_tokens', 'ALTER TABLE devices DROP COLUMN live_watching', 'ALTER TABLE devices DROP COLUMN live_downloads', 'ALTER TABLE users DROP COLUMN oidc_avatar', 'ALTER TABLE users DROP COLUMN plex_avatar']) raw.exec(sql);
     raw.close();
     const db = openDb(file);
 
@@ -107,6 +107,27 @@ describe('updating to separate ticks', () => {
     expect(events).toEqual({ [own]: ['upgraded'], [allOff]: [], [theirs]: ['disk_low'], [shared]: ['disk_low', 'imported'] });
     const kept = Object.fromEntries(db.select().from(devices).all().map((d) => [d.id, d.pushEvents]));
     expect(kept).toEqual({ d1: '["upgraded"]', d2: null });
+    db.$client.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('updating to missing-file messages', () => {
+  it('places that hear about problems start hearing about missing and moved files too', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marquee-missing-'));
+    const file = path.join(dir, 'marquee.sqlite');
+    const first = openDb(file);
+    const channel = (events: string) => first.insert(notificationChannels).values({ kind: 'pushover', name: 'x', userId: null, events, createdAt: 0 }).returning().get().id;
+    const problems = channel('["media_server_problem","imported"]');
+    const quiet = channel('["imported"]');
+    first.$client.close();
+    const raw = new Database(file);
+    raw.exec(`DELETE FROM schema_migrations WHERE version = ${migrations.length}`);
+    raw.exec('DROP TABLE missing_files');
+    raw.close();
+    const db = openDb(file);
+    const events = Object.fromEntries(db.select().from(notificationChannels).all().map((c) => [c.id, JSON.parse(c.events)]));
+    expect(events).toEqual({ [problems]: ['media_server_problem', 'imported', 'files_missing', 'files_moved'], [quiet]: ['imported'] });
     db.$client.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });

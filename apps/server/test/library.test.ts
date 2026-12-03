@@ -357,3 +357,70 @@ describe('pickMatch', () => {
 });
 
 void ADMIN;
+
+describe('Files that went missing or moved', () => {
+  const inbox = async (app: Parameters<typeof call>[0], cookie: string) => (await call(app, 'GET', '/api/notifications', undefined, cookie)).body.items as { event: string; title: string; body: string; link: string | null }[];
+  const rescan = async (t: Awaited<ReturnType<typeof scannedApp>>) => {
+    await call(t.app, 'POST', '/api/library/scan', {}, t.admin);
+    await t.scanner.wait();
+  };
+
+  it('lists a deleted file as missing and tells admins once', async () => {
+    const t = await scannedApp();
+    fs.rmSync(path.join(root, 'movies/The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv'));
+    fs.rmSync(path.join(root, 'tv/Severance (2022)/Season 01/Severance - S01E02 - Half Loop [WEBDL-2160p][DV HDR10][h265].mkv'));
+    await rescan(t);
+    expect(t.scanner.status).toMatchObject({ missing: 2, moved: 0 });
+    const list = (await call(t.app, 'GET', '/api/library/missing', undefined, t.admin)).body.items;
+    expect(list.map((m: { title: string; detail: string | null; name: string }) => [m.title, m.detail, m.name]).sort()).toEqual([
+      ['Severance', 'S01E02', 'Severance - S01E02 - Half Loop [WEBDL-2160p][DV HDR10][h265].mkv'],
+      ['The Matrix (1999)', null, 'The Matrix (1999) Bluray-1080p.mkv'],
+    ]);
+    const told = (await inbox(t.app, t.admin)).filter((n) => n.event === 'files_missing');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ title: '2 files went missing from the library', link: '/library/missing' });
+    expect(told[0]!.body).toMatch(/The Matrix \(1999\)/);
+    expect(told[0]!.body).toMatch(/Severance S01E02/);
+    // Scanning again doesn't say it twice.
+    await rescan(t);
+    expect((await inbox(t.app, t.admin)).filter((n) => n.event === 'files_missing')).toHaveLength(1);
+  });
+
+  it('follows a renamed or moved file instead of calling it missing', async () => {
+    const t = await scannedApp();
+    const from = path.join(root, 'movies/The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv');
+    const to = path.join(root, 'movies/The Matrix (1999)/The Matrix (1999) {imdb-tt0133093} Bluray-1080p.mkv');
+    fs.renameSync(from, to);
+    await rescan(t);
+    expect(t.scanner.status).toMatchObject({ missing: 0, moved: 1 });
+    expect(t.db.select().from(schema.mediaFiles).all().map((f) => f.path)).toContain(to);
+    expect(t.db.select().from(schema.missingFiles).all()).toEqual([]);
+    const told = (await inbox(t.app, t.admin)).filter((n) => n.event === 'files_moved');
+    expect(told).toHaveLength(1);
+    expect(told[0]!.title).toBe('1 file renamed or moved');
+    expect(told[0]!.body).toMatch(/The Matrix \(1999\) Bluray-1080p\.mkv → The Matrix \(1999\) \{imdb-tt0133093\} Bluray-1080p\.mkv/);
+  });
+
+  it('keeps everything when a library folder suddenly looks empty (a disk that isn’t mounted)', async () => {
+    const t = await scannedApp();
+    const before = t.db.select().from(schema.mediaFiles).all().length;
+    fs.rmSync(path.join(root, 'movies'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'movies'));
+    await rescan(t);
+    expect(t.scanner.status.missing).toBe(0);
+    expect(t.scanner.status.warnings.join(' ')).toMatch(/Movies folder .* looks empty/);
+    expect(t.db.select().from(schema.mediaFiles).all().length).toBe(before);
+    expect((await inbox(t.app, t.admin)).filter((n) => n.event === 'files_missing')).toEqual([]);
+  });
+
+  it('drops a file off the list when it comes back', async () => {
+    const t = await scannedApp();
+    const p = path.join(root, 'movies/The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv');
+    fs.renameSync(p, `${p}.away`);
+    await rescan(t);
+    expect((await call(t.app, 'GET', '/api/library/missing', undefined, t.admin)).body.items).toHaveLength(1);
+    fs.renameSync(`${p}.away`, p);
+    await rescan(t);
+    expect((await call(t.app, 'GET', '/api/library/missing', undefined, t.admin)).body.items).toEqual([]);
+  });
+});

@@ -26,7 +26,7 @@ export interface TestOptions {
 export function makeApp(opts: TestOptions = {}) {
   const db = openDb(':memory:');
   const config: Config = { ...loadConfig({}), webDir: null, ...opts.config };
-  const scanner = new LibraryScanner(db);
+  const scanner = new LibraryScanner(db, opts.now ?? Date.now, () => ({ db, push: clients.push, now: opts.now ?? Date.now, baseUrl: () => null }));
   const clients: Clients = {
     tmdb: () => {
       throw new Error('no TMDB in this test');

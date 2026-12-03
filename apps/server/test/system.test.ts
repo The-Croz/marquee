@@ -260,16 +260,8 @@ describe('free space', () => {
 
 /** Undoes the newest migration, to make a backup "one version behind". Update it with each new migration. */
 const UNDO_NEWEST: { sql: string[]; tables: string[] } = {
-  sql: [
-    'DROP TABLE live_streams',
-    'DROP TABLE live_starts',
-    'DROP TABLE live_start_tokens',
-    'ALTER TABLE devices DROP COLUMN live_watching',
-    'ALTER TABLE devices DROP COLUMN live_downloads',
-    'ALTER TABLE users DROP COLUMN oidc_avatar',
-    'ALTER TABLE users DROP COLUMN plex_avatar',
-  ],
-  tables: ['live_streams', 'live_starts', 'live_start_tokens', 'users', 'devices'],
+  sql: ['DROP TABLE missing_files'],
+  tables: ['missing_files', 'notification_channels', 'devices'],
 };
 
 describe('backups', () => {

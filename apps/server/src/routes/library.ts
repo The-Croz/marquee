@@ -23,6 +23,8 @@ import { HttpError, requireAdmin, requireUser, type Ctx, type Deps, type Env } f
 import { ProfileService } from '../releases/profiles.js';
 import { useRules } from '../releases/choose.js';
 import { notGoodEnough, wantedNothingYet } from '../library/filters.js';
+import { epList, letGo, listMissing, takeOffList } from '../library/missingFiles.js';
+import { canSearch, lookForEpisodesNow, lookNow } from '../library/lookNow.js';
 
 /** Keeps the cards a filter asks for. */
 /** On disk (`filter`) and Needs a look (`need`) are separate choices, so both can apply. */
@@ -86,20 +88,21 @@ export function scanSourcesFor({ db, config, clients }: Pick<Deps, 'db' | 'confi
   };
 }
 
-/** The library scan on the Health page: only when you ask (or press Scan in Library). */
+/** The library scan on the Health page: every 6 hours, and whenever you ask (or press Scan in Library). */
 export function addScanJob(deps: Deps): void {
   if (deps.jobs.has('scan')) return;
   deps.jobs.add({
     id: 'scan',
     label: 'Read the library folders',
-    description: 'Finds new movie and show files on disk and works out what each one is. Never changes a file.',
-    everyMs: null,
+    description: 'Every 6 hours, finds new movie and show files on disk and works out what each one is, and tells admins about files that went missing or moved. Never changes a file.',
+    everyMs: 6 * 60 * 60 * 1000,
+    firstAfterMs: 30 * 60 * 1000,
     off: () => (readServices(deps.db, deps.config).tmdbApiKey ? null : 'Add your TMDB API key in Settings → Services first.'),
     run: async () => {
       await deps.scanner.start(scanSourcesFor(deps));
       const st = deps.scanner.status;
       if (st.error) throw new Error(st.error);
-      return `${st.matched} matched, ${st.unmatched} need a match${st.warnings.length ? `, ${st.warnings.length} warnings` : ''}`;
+      return `${st.matched} matched, ${st.unmatched} need a match${st.missing ? `, ${st.missing} missing` : ''}${st.moved ? `, ${st.moved} moved` : ''}${st.warnings.length ? `, ${st.warnings.length} warnings` : ''}`;
     },
   });
 }
@@ -154,6 +157,30 @@ libraryRoutes.post('/unmatched/:id{[0-9]+}/ignore', (c) => {
   requireAdmin(c);
   c.get('deps').db.update(scanItems).set({ status: 'ignored' }).where(eq(scanItems.id, Number(c.req.param('id')))).run();
   return c.json({ ok: true });
+});
+
+// ---------------- Missing files ----------------
+
+libraryRoutes.get('/missing', (c) => {
+  requireAdmin(c);
+  return c.json({ items: listMissing(c.get('deps').db) });
+});
+
+/** Takes a missing file off the list and searches for a new copy now. */
+libraryRoutes.post('/missing/:id{[0-9]+}/look', (c) => {
+  requireAdmin(c);
+  const deps = c.get('deps');
+  canSearch(deps);
+  const row = takeOffList(deps.db, Number(c.req.param('id')));
+  if (row.movieId !== null) lookNow(deps, 'movie', [row.movieId]);
+  else if (row.seriesId !== null && row.season !== null) lookForEpisodesNow(deps, row.seriesId, row.season, epList(row.episodes));
+  return c.json({ message: 'Looking for a new copy now. Anything Marquee sends shows up in Downloads.' }, 202);
+});
+
+/** "Let it go": off the list and no longer wanted, so nothing comes back by itself. */
+libraryRoutes.post('/missing/:id{[0-9]+}/let-go', (c) => {
+  requireAdmin(c);
+  return c.json({ message: letGo(c.get('deps').db, Number(c.req.param('id'))) });
 });
 
 // ---------------- Search and add ----------------

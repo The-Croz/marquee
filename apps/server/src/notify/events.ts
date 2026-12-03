@@ -110,6 +110,17 @@ const LIST: Omit<NotificationEventInfo, 'priority'>[] = [
     title: '{{folder}} disk is nearly full', body: '{{free}} free on {{path}}; Marquee keeps {{minimum}} spare, so it’s waiting. Free up some space and it carries on by itself.', image: '',
   },
 
+  {
+    key: 'files_missing', group: 'Problems', audience: 'admins', label: 'Files went missing from the library', description: 'A library scan couldn’t find files it had before: deleted, or moved somewhere Marquee doesn’t look. Marquee doesn’t replace them by itself.',
+    vars: [v('count', 'How many', '2 files'), v('titles', 'Which titles', 'Dune: Part Two, Severance S01E02'), v('files', 'File names', 'Dune Part Two (2024).mkv, Severance - S01E02.mkv')],
+    title: '{{count}} went missing from the library', body: '{{titles}}. Marquee won’t replace anything by itself: open Missing files to look for a new copy, or let it go.', image: '',
+  },
+  {
+    key: 'files_moved', group: 'Problems', audience: 'admins', label: 'Files were renamed or moved', description: 'A library scan found files under a new name or in a new folder. Marquee follows them; nothing needs doing.',
+    vars: [v('count', 'How many', '1 file'), v('titles', 'Which titles', 'Dune: Part Two'), v('files', 'Old and new names', 'Dune.2024.mkv → Dune Part Two (2024).mkv')],
+    title: '{{count}} renamed or moved', body: '{{files}}. Marquee found them in their new place, so nothing needs doing.', image: '',
+  },
+
   // Watching
   { key: 'stream_started', group: 'Watching', audience: 'admins', label: 'Someone started watching', description: 'A movie or episode started playing on Plex or Jellyfin.', quiet: true, vars: stream, title: '{{user}} started {{title}}', body: streamBody, image: '{{poster}}' },
   {

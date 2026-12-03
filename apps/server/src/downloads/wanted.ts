@@ -8,6 +8,7 @@ import { readDownloader } from './service.js';
 import { bestPick, searchTitle } from './search.js';
 import { deliver } from './wantedLimits.js';
 import { movieStage } from '../library/availability.js';
+import { heldMovieIds } from '../library/missingFiles.js';
 
 /**
  * "Marquee looks for wanted movies": once Radarr stops, Marquee does its job.
@@ -74,7 +75,8 @@ export async function lookForWanted(deps: WantedDeps, kind: 'missing' | 'better'
     run.problems.push('qBittorrent isn’t connected, so nothing can be sent. Connect it in Settings → Downloader.');
     return save(deps, run);
   }
-  const busy = busyMovieIds(db);
+  // A movie whose file went missing waits for an admin to say "Look for a new copy" (Library care → Missing files).
+  const busy = [...busyMovieIds(db), ...heldMovieIds(db)];
   const withFiles = db.selectDistinct({ id: mediaFiles.movieId }).from(mediaFiles).where(sql`${mediaFiles.movieId} is not null`).all().map((r) => r.id!);
   const candidates = db
     .select()
