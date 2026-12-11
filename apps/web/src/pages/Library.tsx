@@ -103,18 +103,6 @@ function ScanStatusLine({ scan }: { scan: ReturnType<typeof useScan> }) {
   );
 }
 
-const LAST_KIND = 'marquee.library.kind';
-
-/** `/library`: opens Movies or Shows, whichever you looked at last. */
-export function LibraryHome() {
-  let last: string | null = null;
-  try {
-    last = localStorage.getItem(LAST_KIND);
-  } catch {
-    // Private windows can refuse storage; Movies is fine.
-  }
-  return <Navigate to={last === 'shows' ? '/library/shows' : '/library/movies'} replace />;
-}
 
 /** Old `/movies` and `/shows` links land on the matching Library tab, keeping any filters. */
 export function LibraryRedirect({ to }: { to: 'movies' | 'shows' }) {
@@ -122,14 +110,18 @@ export function LibraryRedirect({ to }: { to: 'movies' | 'shows' }) {
   return <Navigate to={`/library/${to}${search}`} replace />;
 }
 
-export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: SessionUser }) {
-  useEffect(() => {
-    try {
-      localStorage.setItem(LAST_KIND, kind === 'movie' ? 'movies' : 'shows');
-    } catch {
-      // Not remembering is fine.
-    }
-  }, [kind]);
+/** Sorting both kinds together, the way the server sorts one. */
+const bare = (t: string) => t.replace(/^(the|a|an) /i, '').toLowerCase();
+function mergeSorted(a: LibraryCard[], b: LibraryCard[], sort: string): LibraryCard[] {
+  const all = [...a, ...b];
+  if (sort === 'title') return all.sort((x, y) => bare(x.title).localeCompare(bare(y.title)));
+  if (sort === 'year') return all.sort((x, y) => (y.year ?? 0) - (x.year ?? 0) || bare(x.title).localeCompare(bare(y.title)));
+  return all.sort((x, y) => y.addedAt - x.addedAt);
+}
+
+/** Library: movies, shows, or (`all`) both together. */
+export function LibraryPage({ kind, user }: { kind: 'movie' | 'series' | 'all'; user: SessionUser }) {
+  const both = kind === 'all';
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   // Older links put Needs a look in `filter`; it has its own place now.
@@ -141,6 +133,8 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
   const [filtering, setFiltering] = useState(false);
   const [bulkPreset, setBulkPreset] = useState<ShowPreset>('all');
   const isAdmin = user.role === 'admin';
+  // Choosing several and Needs a look act on one kind at a time.
+  const perKind = !both;
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -148,9 +142,15 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
   const toast = useToast();
   const scan = useScan();
   const endpoint = kind === 'movie' ? '/movies' : '/shows';
+  const hrefOf = (i: LibraryCard) => `${i.kind === 'movie' ? '/movies' : '/shows'}/${i.id}`;
   const { data, isLoading } = useQuery({
     queryKey: ['library', kind, q, filter, sort, wantedFilter, need],
-    queryFn: () => api<{ items: LibraryCard[] }>(`${endpoint}?${new URLSearchParams({ q, filter, sort, ...(wantedFilter !== 'all' ? { wanted: wantedFilter } : {}), ...(need ? { need } : {}) })}`),
+    queryFn: async () => {
+      const qs = new URLSearchParams({ q, filter, sort, ...(wantedFilter !== 'all' ? { wanted: wantedFilter } : {}), ...(need && perKind ? { need } : {}) });
+      if (!both) return api<{ items: LibraryCard[] }>(`${endpoint}?${qs}`);
+      const [m, s] = await Promise.all([api<{ items: LibraryCard[] }>(`/movies?${qs}`), api<{ items: LibraryCard[] }>(`/shows?${qs}`)]);
+      return { items: mergeSorted(m.items, s.items, sort) };
+    },
   });
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
@@ -173,7 +173,8 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
   ].filter((a): a is { key: string; label: string } => !!a);
   const items = data?.items ?? [];
   const total = items.reduce((n, i) => n + i.sizeBytes, 0);
-  const title = kind === 'movie' ? 'Movies' : 'Shows';
+  const title = kind === 'movie' ? 'Movies' : kind === 'series' ? 'Shows' : 'Movies and shows';
+  const noun = (n: number) => (kind === 'movie' ? (n === 1 ? 'movie' : 'movies') : kind === 'series' ? (n === 1 ? 'show' : 'shows') : n === 1 ? 'title' : 'titles');
   const wantedCount = items.filter((i) => i.wanted).length;
 
   /** Look for these: Wanted, and searched for right now. */
@@ -240,11 +241,11 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
     <>
       <PageHeader
         title="Library"
-        docTitle={`${title} · Library`}
+        docTitle={both ? 'Library' : `${title} · Library`}
         meta={
           data && (
             <>
-              {items.length} {kind === 'movie' ? (items.length === 1 ? 'movie' : 'movies') : items.length === 1 ? 'show' : 'shows'}
+              {items.length} {noun(items.length)}
               {total > 0 && ` · ${formatBytes(total)}`}
               {isAdmin && ` · ${wantedCount} Wanted`}
             </>
@@ -255,7 +256,7 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
         actions={
           user.role !== 'kid' && (
             <div className="flex w-full min-w-0 sm:w-[420px]">
-              <SearchBox kind={kind} />
+              <SearchBox {...(both ? {} : { kind })} />
             </div>
           )
         }
@@ -263,6 +264,7 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
       <Tabs
         label="Movies or shows"
         items={[
+          { value: 'all', label: 'All', to: '/library' },
           { value: 'movie', label: 'Movies', to: '/library/movies' },
           { value: 'series', label: 'Shows', to: '/library/shows' },
         ]}
@@ -324,21 +326,25 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
             <Link to="/library/unmatched" role="menuitem" className={menuItemClass}>
               {scan.needMatch > 0 ? `${scan.needMatch} ${scan.needMatch === 1 ? 'folder needs' : 'folders need'} a match` : 'Folders that need a match'}
             </Link>
-            <MenuDivider />
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
-                setSelecting(!selecting);
-                setPicked(new Set());
-              }}
-            >
-              {selecting ? 'Stop choosing' : 'Choose several…'}
-            </button>
-            <button type="button" role="menuitem" className={menuItemClass} onClick={() => setRenaming(true)}>
-              Rename files to Marquee’s names…
-            </button>
+            {perKind && (
+              <>
+                <MenuDivider />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setSelecting(!selecting);
+                    setPicked(new Set());
+                  }}
+                >
+                  {selecting ? 'Stop choosing' : 'Choose several…'}
+                </button>
+                <button type="button" role="menuitem" className={menuItemClass} onClick={() => setRenaming(true)}>
+                  Rename files to Marquee’s names…
+                </button>
+              </>
+            )}
             <MenuDivider />
             <Link to="/library/care" role="menuitem" className={menuItemClass}>
               Library care: import, clean up, not watched…
@@ -366,17 +372,17 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
           {isAdmin && (
             <>
               <FilterGroup label="Looking for" value={wantedFilter} onChange={(v) => set('wanted', v)} items={[{ value: 'all', label: 'Any' }, { value: 'yes', label: 'Wanted' }, { value: 'no', label: 'Not wanted' }]} />
-              <FilterGroup
+              {perKind && <FilterGroup
                 label="Needs a look"
                 value={need || 'all'}
                 onChange={(v) => set('need', v)}
                 items={[{ value: 'all', label: 'Anything' }, { value: 'wanted_missing', label: kind === 'movie' ? 'Wanted, nothing yet' : 'Wanted, episodes missing' }, { value: 'not_good_enough', label: 'Not good enough yet' }]}
-              />
+              />}
             </>
           )}
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" onClick={() => setFiltering(false)}>
-              Show {items.length} {kind === 'movie' ? (items.length === 1 ? 'movie' : 'movies') : items.length === 1 ? 'show' : 'shows'}
+              Show {items.length} {noun(items.length)}
             </Button>
             {active.length > 0 && (
               <Button type="button" variant="ghost" onClick={() => setParams(q ? { q } : {}, { replace: true })}>
@@ -452,7 +458,7 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
           {q ? (
             <>
               Nothing in your library matches that.{' '}
-              {user.role !== 'kid' && <Link to={`/search?${new URLSearchParams({ q, kind })}`}>Look for “{q}” to add it →</Link>}
+              {user.role !== 'kid' && <Link to={`/search?${new URLSearchParams(both ? { q } : { q, kind })}`}>Look for “{q}” to add it →</Link>}
             </>
           ) : filter !== 'all'
             ? 'Nothing matches that.'
@@ -462,14 +468,14 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
         </Notice>
       )}
 
-      {isAdmin && <RenameSheet open={renaming} onClose={() => setRenaming(false)} kind={kind === 'movie' ? 'movie' : 'tv'} />}
+      {isAdmin && perKind && <RenameSheet open={renaming} onClose={() => setRenaming(false)} kind={kind === 'movie' ? 'movie' : 'tv'} />}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-[18px] gap-y-6">
         {items.map((i) => {
           const tile = (
             <>
             <div className="relative">
-              <Poster title={i.title} path={i.posterPath} color={i.posterColor} transition={posterTransition(`${endpoint}/${i.id}`)} className={cx('transition group-hover:ring-2 group-hover:ring-amber', !i.complete && 'opacity-60')} />
+              <Poster title={i.title} path={i.posterPath} color={i.posterColor} transition={posterTransition(hrefOf(i))} className={cx('transition group-hover:ring-2 group-hover:ring-amber', !i.complete && 'opacity-60')} />
               <CornerLabel card={i} isAdmin={isAdmin} />
               {selecting && (
                 <span aria-hidden="true" className={cx('absolute right-2 bottom-2 flex size-6 items-center justify-center rounded-full border-2 text-sm font-bold', picked.has(i.id) ? 'border-amber bg-amber text-amber-ink' : 'border-white/70 bg-ink/70')}>
@@ -484,11 +490,11 @@ export function LibraryPage({ kind, user }: { kind: 'movie' | 'series'; user: Se
           </>
           );
           return selecting ? (
-            <button key={i.id} type="button" aria-pressed={picked.has(i.id)} onClick={() => togglePick(i.id)} className="group flex flex-col gap-2 text-left text-text">
+            <button key={`${i.kind}${i.id}`} type="button" aria-pressed={picked.has(i.id)} onClick={() => togglePick(i.id)} className="group flex flex-col gap-2 text-left text-text">
               {tile}
             </button>
           ) : (
-            <Link key={i.id} to={`${endpoint}/${i.id}`} viewTransition className="group flex flex-col gap-2 text-text no-underline hover:text-text">
+            <Link key={`${i.kind}${i.id}`} to={hrefOf(i)} viewTransition className="group flex flex-col gap-2 text-text no-underline hover:text-text">
               {tile}
             </Link>
           );

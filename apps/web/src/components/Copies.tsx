@@ -6,7 +6,7 @@ import { formatBytes } from './Poster';
 import { Button, Card, Notice, cx } from './ui';
 
 /**
- * "Copies we found": searches every Source for a title and shows what
+ * "Find copies": searches every Source for a title and shows what
  * Marquee would pick and why, and sends one to qBittorrent with
  * "Download this". Admin only.
  */
@@ -49,6 +49,42 @@ function sorted(list: CopyView[], by: Sort): CopyView[] {
 function sharing(c: CopyView): string {
   if (c.seeders === null) return 'Sharing unknown';
   return c.seeders === 1 ? '1 person sharing' : `${c.seeders.toLocaleString()} people sharing`;
+}
+
+const when = (ms: number) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** Everything known about one release, with a link to its page on the site. */
+function Details({ c }: { c: CopyView }) {
+  const d = c.details;
+  const rows: [string, string][] = [
+    ['Size', c.sizeBytes !== null ? `${formatBytes(c.sizeBytes)} (${c.sizeBytes.toLocaleString()} bytes)` : 'Unknown'],
+    ['Sharing', c.seeders === null ? 'Unknown' : `${c.seeders.toLocaleString()} sharing · ${c.leechers?.toLocaleString() ?? '?'} downloading`],
+    ['Posted', c.publishedAt ? when(c.publishedAt) : 'Unknown'],
+    ['Found on', c.sources.map((s) => s.name).join(', ') || 'Unknown'],
+    ['Picture', [d.resolution ? `${d.resolution}p` : null, d.codec, d.hdr.filter((h) => h !== 'SDR').join(' + ') || null].filter(Boolean).join(' · ') || 'Unknown'],
+    ['Sound', [d.audio, d.atmos ? 'Atmos' : null].filter(Boolean).join(' · ') || 'Unknown'],
+    ...(d.service ? ([['From', d.service]] as [string, string][]) : []),
+    ...(d.group ? ([['Released by', d.group]] as [string, string][]) : []),
+    ...(d.editions.length ? ([['Edition', d.editions.join(', ')]] as [string, string][]) : []),
+  ];
+  return (
+    <div className="flex flex-col gap-2 border-t border-line-strong pt-3">
+      <div className="text-label font-semibold text-soft">Details</div>
+      <dl className="m-0 grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted">{k}</dt>
+            <dd className="m-0 text-text">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {c.infoUrl && (
+        <a href={c.infoUrl} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-medium text-amber">
+          Open on {c.sources[0]?.name ?? 'the site'} ↗
+        </a>
+      )}
+    </div>
+  );
 }
 
 function Why({ c, profile }: { c: CopyView; profile: string }) {
@@ -171,10 +207,11 @@ function CopyRow({ c, best, profile, searchId }: { c: CopyView; best: boolean; p
           <div className="text-xs text-muted">points</div>
           <span className="flex-1 sm:hidden" />
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="h-11 text-label font-medium text-amber">
-            {open ? 'Hide why' : 'Why?'}
+            {open ? 'Hide details' : 'Details'}
           </button>
         </div>
       </div>
+      {open && <Details c={c} />}
       {open && <Why c={c} profile={profile} />}
     </li>
   );
@@ -245,7 +282,7 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
 
   const Wrap = bare ? 'div' : Card;
   return (
-    <Wrap aria-label="Copies we found" className={cx('flex flex-col gap-4', bare && 'p-0')}>
+    <Wrap aria-label="Find copies" className={cx('flex flex-col gap-4', bare && 'p-0')}>
       {folded && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p className="m-0 min-w-0 flex-[1_1_280px] text-sm text-soft">
@@ -264,8 +301,8 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
       )}
       <div className={cx('flex flex-wrap items-end justify-between gap-4', folded && 'hidden')}>
         <div className="flex flex-col gap-1">
-          {!bare && <h2 className="m-0 text-xl font-semibold">Copies we found</h2>}
-          <p className="m-0 text-label text-muted">Searches your Sources and shows what Marquee would pick and why. Nothing downloads until you press “Download this”.</p>
+          {!bare && <h2 className="m-0 text-xl font-semibold">Find copies</h2>}
+          <p className="m-0 text-label text-muted">Nothing downloads until you press “Download this”.</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-label text-muted">

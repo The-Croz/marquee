@@ -136,11 +136,11 @@ function TitlePage({ kind, movie, show, info }: { kind: 'movie' | 'series'; movi
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/70 via-transparent to-transparent" />
         {/* Back sits over the banner's top corner, so the banner starts at the top of the page. */}
         <Link
-          to={lib ? (kind === 'movie' ? '/library/movies' : '/library/shows') : '/discover'}
+          to={lib ? '/library' : '/discover'}
           viewTransition
           className="absolute top-3 left-3 z-10 inline-flex min-h-11 items-center gap-1 rounded-full bg-ink/55 px-3.5 text-sm font-medium text-text no-underline backdrop-blur hover:bg-ink/80 hover:text-text sm:top-4 sm:left-4"
         >
-          ← {lib ? (kind === 'movie' ? 'Movies' : 'Shows') : 'Discover'}
+          ← {lib ? 'Library' : 'Discover'}
         </Link>
         <div className="relative flex flex-wrap items-end gap-6 px-5 pt-16 pb-7 sm:pt-24 sm:gap-8 sm:px-10 sm:pb-9">
           <Poster title={title} path={lib?.posterPath ?? c?.posterPath} color={color} transition={lib ? posterTransition(href) : undefined} size="w500" className="w-[112px] flex-none shadow-2xl sm:w-[190px]" />
@@ -155,7 +155,7 @@ function TitlePage({ kind, movie, show, info }: { kind: 'movie' | 'series'; movi
             {info && <Scores r={info.ratings} />}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <StatusLine kind={kind} movie={movie} show={show} info={info} active={active[0]} />
-              {admin && lib && <WantedToggle compact offLabel="Not wanted" path={`/${kind === 'movie' ? 'movies' : 'shows'}/${lib.id}/wanted`} wanted={lib.monitored} label={`Wanted: Marquee looks for ${lib.title} by itself`} />}
+              {admin && lib && <WantedToggle compact offLabel="Not wanted" path={`/${kind === 'movie' ? 'movies' : 'shows'}/${lib.id}/wanted`} wanted={lib.monitored} label={lib.autoSearch ? `Wanted: Marquee looks for ${lib.title} by itself` : `Wanted: you pick copies of ${lib.title}; automatic searching is off`} />}
             </div>
             <Actions kind={kind} info={info} lib={lib} admin={admin} onTrailer={() => setTrailer(true)} onFind={() => setFinding({})} onReport={() => setReporting(true)} />
             {info && info.watchOn.length > 0 && <WatchOn list={info.watchOn} />}
@@ -291,7 +291,7 @@ function StatusLine({ kind, movie, show, info, active }: { kind: 'movie' | 'seri
     text = d.stage === 'cinemas' ? `In cinemas now${home ? ` · to stream or buy ${home}` : ''}` : `In cinemas ${cinema ? pretty(cinema) : 'later'}${home ? ` · to stream or buy ${home}` : ''}`;
   } else if (movie) {
     tone = movie.monitored ? 'wait' : 'quiet';
-    text = movie.monitored ? 'Not on disk yet · Marquee is looking for it' : 'Not on disk';
+    text = movie.monitored ? (movie.autoSearch ? 'Not on disk yet · Marquee is looking for it' : 'Not on disk yet · Wanted, waiting for you to pick a copy') : 'Not on disk';
   } else if (info?.card.state === 'declined' && info.request) {
     tone = 'wait';
     text = info.request.stateText;
@@ -426,7 +426,6 @@ function SeasonPicker({ info, busy, onAsk }: { info: DiscoverTitle; busy: boolea
       <Button type="button" disabled={busy || picked.size === 0} onClick={() => onAsk(all ? undefined : [...picked].sort((a, b) => a - b))}>
         {busy ? 'Asking…' : all ? (open.length === info.seasons.length ? 'Request the whole show' : 'Request every season left') : `Request ${picked.size === 1 ? 'this season' : `these ${picked.size} seasons`}`}
       </Button>
-      <p className="m-0 text-xs text-dim">An admin approves requests from members and kids. Admins’ go straight through.</p>
     </div>
   );
 }

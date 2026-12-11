@@ -7,6 +7,7 @@ import type { SearchResult, SessionUser } from '@marquee/shared';
 import { api, ApiFailure, queryClient } from '../api';
 import { Poster } from '../components/Poster';
 import { Button, Notice } from '../components/ui';
+import { FindSections, ModeChips, searchMode } from '../components/Find';
 
 /**
  * Searches TMDB for something to add. `kind` keeps the results to movies or
@@ -14,7 +15,7 @@ import { Button, Notice } from '../components/ui';
  */
 export function SearchBox({ initial = '', autoFocus = false, kind }: { initial?: string; autoFocus?: boolean; kind?: 'movie' | 'series' }) {
   const navigate = useNavigate();
-  const label = kind === 'movie' ? 'Find a movie to add' : kind === 'series' ? 'Find a show to add' : 'Search movies and shows';
+  const label = kind === 'movie' ? 'Find a movie to add' : kind === 'series' ? 'Find a show to add' : 'Search movies, shows, people and studios';
   return (
     <form
       role="search"
@@ -42,7 +43,8 @@ export function SearchBox({ initial = '', autoFocus = false, kind }: { initial?:
 }
 
 export function SearchPage({ user }: { user: SessionUser }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const mode = searchMode(params.get('m'));
   const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const kindParam = params.get('kind');
@@ -52,7 +54,7 @@ export function SearchPage({ user }: { user: SessionUser }) {
   const { data, isLoading, error: loadError } = useQuery({
     queryKey: ['search', q, kind],
     queryFn: () => api<{ results: SearchResult[] }>(`/library/search?${new URLSearchParams(kind ? { q, kind } : { q })}`),
-    enabled: q.length > 0,
+    enabled: q.length > 0 && (mode === 'all' || mode === 'titles'),
   });
 
   const [presets, setPresets] = useState<Record<number, ShowPreset>>({});
@@ -76,18 +78,25 @@ export function SearchPage({ user }: { user: SessionUser }) {
       </div>
       {q && <h1 className="m-0 text-2xl font-semibold">Results for “{q}”</h1>}
       {!q && <h1 className="m-0 text-2xl font-semibold">{kind === 'series' ? 'Find a show to add' : kind === 'movie' ? 'Find a movie to add' : 'Find something to add'}</h1>}
-      {user.role === 'admin' && (
-        <p className="m-0 max-w-[720px] text-sm text-muted">
-          Search The Movie Database, press <strong className="text-soft">Add and look for it</strong> and Marquee finds a copy, downloads it and puts it in your library.{' '}
-          <strong className="text-soft">Just add</strong> keeps it as Not wanted, so you can pick a copy by hand from its page.
-        </p>
+      {q && (
+        <ModeChips
+          value={mode}
+          onChange={(m) => {
+            const next = new URLSearchParams(params);
+            if (m === 'all') next.delete('m');
+            else next.set('m', m);
+            setParams(next, { replace: true });
+          }}
+        />
       )}
+      {q && mode !== 'titles' && <FindSections q={q} mode={mode} />}
+      {q && mode === 'all' && data && data.results.length > 0 && <h2 className="m-0 text-xl font-semibold">Titles</h2>}
       {error && <Notice tone="error">{error}</Notice>}
       {loadError && <Notice tone="error">{loadError instanceof ApiFailure ? loadError.message : 'Search failed.'}</Notice>}
       {isLoading && <p className="text-muted">Searching…</p>}
-      {data && data.results.length === 0 && <Notice>Nothing found on TMDB for that.</Notice>}
+      {data && data.results.length === 0 && mode === 'titles' && <Notice>No movie or show by that name.</Notice>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-[18px] gap-y-7">
-        {data?.results.map((r) => (
+        {(mode === 'all' || mode === 'titles' ? data?.results : [])?.map((r) => (
           <div key={`${r.kind}-${r.tmdbId}`} className="flex flex-col gap-2">
             <Poster title={r.title} path={r.posterPath} />
             <div className="flex flex-col gap-0.5">

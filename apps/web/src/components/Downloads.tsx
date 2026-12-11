@@ -199,7 +199,7 @@ export function TitleDownloads(filter: { movieId?: number; seriesId?: number }) 
         Downloads
       </h2>
       {items.length === 0 ? (
-        <p className="m-0 text-sm text-muted">Nothing sent to qBittorrent for this yet. Pick a copy under Copies to download one.</p>
+        <p className="m-0 text-sm text-muted">Nothing sent to qBittorrent for this yet. Use Find copies to pick one.</p>
       ) : (
         <DownloadList view={{ ...q.data, items }} showTitle={!!filter.seriesId} />
       )}
