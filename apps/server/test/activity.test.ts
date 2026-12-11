@@ -95,6 +95,21 @@ describe('server clients: watching', () => {
     expect(hist[0]).toMatchObject({ show: 'Severance', season: 1, episode: 1, user: 'ana', userId: '2', key: '77', playedAt: 1_700_000_000_000 });
   });
 
+  it('Plex: a history entry with no title (the item was removed) is named from its show, or skipped', async () => {
+    const f = (async (url: string) => {
+      if (url.includes('/status/sessions/history'))
+        return ok({ MediaContainer: { Metadata: [
+          { type: 'episode', grandparentTitle: 'Severance', parentIndex: 1, index: 2, ratingKey: '78', viewedAt: 1_700_000_100, accountID: 2 },
+          { type: 'movie', ratingKey: '79', viewedAt: 1_700_000_200, accountID: 2 },
+          { type: 'movie', title: 'Dune', ratingKey: '80', viewedAt: 1_700_000_300, accountID: 2 },
+        ] } });
+      return ok({ MediaContainer: { Account: [{ id: 2, name: 'ana' }] } });
+    }) as unknown as typeof fetch;
+    const hist = await new PlexServerClient('http://plex:32400', 'T', f).history(0);
+    expect(hist.map((h) => h.title)).toEqual(['Episode 2', 'Dune']);
+    expect(hist[0]).toMatchObject({ show: 'Severance', season: 1, episode: 2 });
+  });
+
   it('Jellyfin: sessions and each person\'s played items', async () => {
     const f = (async (url: string) => {
       if (url.endsWith('/Sessions')) return ok([{ UserName: 'sam', DeviceName: 'Phone', NowPlayingItem: { Type: 'Episode', Name: 'Pilot', SeriesName: 'Severance', ParentIndexNumber: 1, IndexNumber: 1, RunTimeTicks: 100 }, PlayState: { PositionTicks: 25, IsPaused: true, PlayMethod: 'DirectPlay' } }, { UserName: 'idle' }]);

@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { LibraryCard, SessionUser } from '@marquee/shared';
+import type { FindResult, LibraryCard, SessionUser } from '@marquee/shared';
+import { studioHref } from './Find';
 import { api } from '../api';
 import { Sheet } from './Overlay';
 import { cx } from './ui';
@@ -64,6 +65,19 @@ export function CommandBar({ user, destinations, open, onOpenChange }: { user: S
     },
   });
 
+  // People, studios and networks from TMDB, after a short pause so typing stays quick.
+  const [slow, setSlow] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(term), 300);
+    return () => clearTimeout(t);
+  }, [term]);
+  const others = useQuery({
+    queryKey: ['discover', 'find', 'all', slow],
+    enabled: open && slow.length >= 3 && user.role !== 'kid',
+    staleTime: 5 * 60_000,
+    queryFn: () => api<FindResult>(`/discover/find?${new URLSearchParams({ q: slow, mode: 'all' })}`),
+  });
+
   const rows: Row[] = useMemo(() => {
     const needle = term.toLowerCase();
     const pages = destinations
@@ -71,8 +85,16 @@ export function CommandBar({ user, destinations, open, onOpenChange }: { user: S
       .map((d) => ({ ...d, key: `p${d.to}` }));
     const found = term.length >= 2 ? (titles.data ?? []) : [];
     const add = term && user.role !== 'kid' ? [{ key: 'search', to: `/search?${new URLSearchParams({ q: term })}`, label: `Look for “${term}” to add`, group: 'Search' }] : [];
-    return [...found, ...pages.slice(0, 8), ...add];
-  }, [destinations, term, titles.data, user.role]);
+    const extra =
+      term.length >= 3 && others.data
+        ? [
+            ...others.data.people.slice(0, 3).map((p) => ({ key: `person${p.id}`, to: `/discover/person/${p.id}`, label: p.knownFor.length ? `${p.name} · ${p.knownFor.slice(0, 2).join(', ')}` : p.name, group: p.department === 'Acting' ? 'Actor' : 'Person' })),
+            ...others.data.studios.slice(0, 3).map((x) => ({ key: `studio${x.kind}${x.id}`, to: studioHref(x), label: x.name, group: x.kind === 'network' ? 'Network' : 'Studio' })),
+            ...others.data.genres.slice(0, 2).map((g) => ({ key: `genre${g}`, to: `/discover?${new URLSearchParams({ genre: g })}`, label: g, group: 'Genre' })),
+          ]
+        : [];
+    return [...found, ...extra, ...pages.slice(0, 8), ...add];
+  }, [destinations, term, titles.data, others.data, user.role]);
 
   useEffect(() => setAt(0), [term]);
 
@@ -92,8 +114,8 @@ export function CommandBar({ user, destinations, open, onOpenChange }: { user: S
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={rows[at] ? `${listId}-${at}` : undefined}
-          aria-label="Go to a page, a title or a setting"
-          placeholder="Go to a page, a title or a setting"
+          aria-label="Go to a page, title, person, studio or setting"
+          placeholder="Go to a page, title, person, studio or setting"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {

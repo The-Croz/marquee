@@ -126,7 +126,70 @@ export interface TmdbDiscoverQuery {
   from?: string;
   to?: string;
   page?: number;
+  /** TMDB company id (a studio): movies and shows it made. */
+  company?: number;
+  /** TMDB network id: shows it airs. */
+  network?: number;
 }
+
+export interface TmdbPersonHit {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  department: string | null;
+  knownFor: string[];
+  popularity: number;
+}
+
+export interface TmdbStudio {
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+
+/**
+ * Networks people look for. TMDB has no network search, so these are matched
+ * by name; the id opens the network's shows.
+ */
+export const NETWORKS: readonly { id: number; name: string }[] = [
+  { id: 213, name: 'Netflix' },
+  { id: 49, name: 'HBO' },
+  { id: 3186, name: 'Max' },
+  { id: 2552, name: 'Apple TV+' },
+  { id: 2739, name: 'Disney+' },
+  { id: 453, name: 'Hulu' },
+  { id: 1024, name: 'Prime Video' },
+  { id: 4330, name: 'Paramount+' },
+  { id: 3353, name: 'Peacock' },
+  { id: 174, name: 'AMC' },
+  { id: 88, name: 'FX' },
+  { id: 67, name: 'Showtime' },
+  { id: 318, name: 'Starz' },
+  { id: 2, name: 'ABC' },
+  { id: 6, name: 'NBC' },
+  { id: 16, name: 'CBS' },
+  { id: 19, name: 'FOX' },
+  { id: 71, name: 'The CW' },
+  { id: 14, name: 'PBS' },
+  { id: 4, name: 'BBC One' },
+  { id: 332, name: 'BBC Two' },
+  { id: 26, name: 'Channel 4' },
+  { id: 9, name: 'ITV' },
+  { id: 47, name: 'Comedy Central' },
+  { id: 80, name: 'Adult Swim' },
+  { id: 56, name: 'Cartoon Network' },
+  { id: 13, name: 'Nickelodeon' },
+  { id: 54, name: 'Disney Channel' },
+  { id: 1267, name: 'Freeform' },
+  { id: 30, name: 'USA Network' },
+  { id: 41, name: 'TNT' },
+  { id: 68, name: 'TBS' },
+  { id: 77, name: 'Syfy' },
+  { id: 74, name: 'Bravo' },
+  { id: 64, name: 'Discovery' },
+  { id: 43, name: 'National Geographic' },
+  { id: 65, name: 'History' },
+];
 
 export interface TmdbCastMember {
   /** TMDB person id. */
@@ -244,6 +307,10 @@ export interface TmdbApi {
   recommendations(kind: 'movie' | 'series', id: number): Promise<TmdbCard[]>;
   extras(kind: 'movie' | 'series', id: number): Promise<TmdbExtras>;
   person(id: number): Promise<TmdbPerson>;
+  searchPeople(query: string): Promise<TmdbPersonHit[]>;
+  searchCompanies(query: string): Promise<TmdbStudio[]>;
+  /** A company's or network's name and logo. */
+  studio(kind: 'company' | 'network', id: number): Promise<TmdbStudio>;
   collection(id: number): Promise<TmdbCollection>;
 }
 
@@ -509,6 +576,8 @@ export class TmdbClient implements TmdbApi {
       {
         sort_by: sort,
         with_genres: q.genre,
+        with_companies: q.company,
+        with_networks: kind === 'series' ? q.network : undefined,
         with_watch_providers: q.provider?.length ? q.provider.join('|') : undefined,
         watch_region: q.provider?.length ? 'US' : undefined,
         with_watch_monetization_types: q.provider?.length ? 'flatrate' : undefined,
@@ -646,6 +715,29 @@ export class TmdbClient implements TmdbApi {
       .map((p) => ({ tmdbId: p.id, title: p.title, year: yearOf(p.release_date), releaseDate: p.release_date || null, posterPath: p.poster_path, overview: p.overview ?? '' }))
       .sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'));
     return { tmdbId: c.id, name: c.name, overview: c.overview ?? '', posterPath: c.poster_path, backdropPath: c.backdrop_path, parts };
+  }
+
+  async searchPeople(query: string): Promise<TmdbPersonHit[]> {
+    type Raw = { id: number; name: string; profile_path?: string | null; known_for_department?: string; popularity?: number; known_for?: { title?: string; name?: string }[] };
+    const r = await this.get<{ results: Raw[] }>('/search/person', { query, include_adult: 'false', language: 'en-US' }, DAY);
+    return r.results.map((p) => ({
+      id: p.id,
+      name: p.name,
+      profilePath: p.profile_path ?? null,
+      department: p.known_for_department ?? null,
+      knownFor: (p.known_for ?? []).map((k) => k.title ?? k.name ?? '').filter(Boolean).slice(0, 3),
+      popularity: p.popularity ?? 0,
+    }));
+  }
+
+  async searchCompanies(query: string): Promise<TmdbStudio[]> {
+    const r = await this.get<{ results: { id: number; name: string; logo_path?: string | null }[] }>('/search/company', { query }, DAY);
+    return r.results.map((c) => ({ id: c.id, name: c.name, logoPath: c.logo_path ?? null }));
+  }
+
+  async studio(kind: 'company' | 'network', id: number): Promise<TmdbStudio> {
+    const c = await this.get<{ id: number; name: string; logo_path?: string | null }>(`/${kind}/${id}`, {}, 7 * DAY);
+    return { id: c.id, name: c.name, logoPath: c.logo_path ?? null };
   }
 
   async person(id: number): Promise<TmdbPerson> {

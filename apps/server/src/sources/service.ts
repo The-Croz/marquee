@@ -42,6 +42,12 @@ export interface SourceOutcome {
   message: string | null;
 }
 
+/** Hears about a search while it runs: which Sources it asks, then each one as it answers. */
+export interface SearchWatcher {
+  start?(names: string[]): void;
+  answered?(outcome: SourceOutcome, releases: FoundRelease[]): void;
+}
+
 export interface SearchOutcome {
   releases: FoundRelease[];
   sources: SourceOutcome[];
@@ -383,9 +389,9 @@ export class SourceService {
     return null;
   }
 
-  /** Searches every usable source at once. Failures are recorded, never thrown. */
-  search(query: Exclude<SearchQuery, { kind: 'recent' }>): Promise<SearchOutcome> {
-    return this.askAll(query.kind, 1, query);
+  /** Searches every usable source at once. Failures are recorded, never thrown. `watch` hears about each Source as it answers. */
+  search(query: Exclude<SearchQuery, { kind: 'recent' }>, watch?: SearchWatcher): Promise<SearchOutcome> {
+    return this.askAll(query.kind, 1, query, watch);
   }
 
   /**
@@ -399,10 +405,10 @@ export class SourceService {
   }
 
   /** `share`: the part of a Source's daily limit this kind of call may use. */
-  private async askAll(kind: 'movie' | 'tv', share: number, query: SearchQuery): Promise<SearchOutcome> {
+  private async askAll(kind: 'movie' | 'tv', share: number, query: SearchQuery, watch?: SearchWatcher): Promise<SearchOutcome> {
     const all = this.db.select().from(schema.sources).orderBy(schema.sources.priority, schema.sources.name).all();
-    const outcomes = await Promise.all(
-      all.map(async (s): Promise<{ outcome: SourceOutcome; releases: FoundRelease[] }> => {
+    watch?.start?.(all.map((s) => s.name));
+    const ask = async (s: (typeof all)[number]): Promise<{ outcome: SourceOutcome; releases: FoundRelease[] }> => {
         const skip = this.skipReason(s, kind, share);
         if (skip) return { outcome: { sourceId: s.id, name: s.name, status: 'skipped', results: 0, ms: 0, message: skip }, releases: [] };
         const started = this.now();
@@ -423,6 +429,12 @@ export class SourceService {
           this.record(s, 'search', false, ms, 0, message);
           return { outcome: { sourceId: s.id, name: s.name, status: 'failed', results: 0, ms, message: `${STATE_TEXT[state].label}. ${message}` }, releases: [] };
         }
+    };
+    const outcomes = await Promise.all(
+      all.map(async (s) => {
+        const r = await ask(s);
+        watch?.answered?.(r.outcome, r.releases);
+        return r;
       }),
     );
     return { releases: outcomes.flatMap((o) => o.releases), sources: outcomes.map((o) => o.outcome) };

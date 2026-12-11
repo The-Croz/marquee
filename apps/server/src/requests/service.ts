@@ -10,6 +10,7 @@ import { setMoviesWanted, setSeasonWanted, setShowsWanted } from '../library/wan
 import { lookForWanted, lookingForWanted } from '../downloads/wanted.js';
 import { lookForWantedTv, lookingForWantedTv } from '../downloads/wantedTv.js';
 import { readSearchNote, searchNoteText } from '../downloads/search.js';
+import { requestsGrab } from '../downloads/automation.js';
 import type { SourceService } from '../sources/service.js';
 import { ProfileService } from '../releases/profiles.js';
 import { notifyAdmins, tell, type NotifyDeps } from '../notify/service.js';
@@ -174,6 +175,7 @@ function stateText(db: Db, r: RequestRow, state: RequestState, now: number): str
     const kind = r.kind === 'movie' ? 'movie' : 'series';
     const note = readSearchNote(db, kind, r.titleId);
     const on = kind === 'movie' ? lookingForWanted(db) : lookingForWantedTv(db);
+    if (!note && !on && !requestsGrab(db)) return 'Approved. Waiting for an admin to pick a copy.';
     const next = on ? 'Marquee keeps looking.' : 'Marquee looks again once automatic searching is on.';
     if (note && note.found > 0 && note.taken === 0) return `Approved. Copies are out there, but none is good enough yet. ${next}`;
     if (note && note.found === 0) return `Approved. No copy on your sites yet. ${next}`;
@@ -379,7 +381,8 @@ export async function approveRequest(deps: RequestDeps, id: number, admin: User,
   // A quick search answers with what it found; a slow one carries on in the background
   // while the request says "searching", so the app isn't left waiting.
   const key = searchKey(r.kind, titleId);
-  const search = (async () => {
+  // "Download requests by themselves" off: it waits, Wanted, for an admin to pick a copy.
+  const search = !requestsGrab(db) ? Promise.resolve() : (async () => {
     try {
       const wanted = { db, clients: deps.clients, sources: deps.sources, now, only: { id: titleId }, manual: true };
       if (r.kind === 'movie') await lookForWanted(wanted, 'missing', 1);
@@ -390,7 +393,7 @@ export async function approveRequest(deps: RequestDeps, id: number, admin: User,
       searching.delete(key);
     }
   })();
-  searching.set(key, search);
+  if (requestsGrab(db)) searching.set(key, search);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([search, new Promise<void>((resolve) => (timer = setTimeout(resolve, deps.firstSearchWait ?? 1500)))]);
   clearTimeout(timer);

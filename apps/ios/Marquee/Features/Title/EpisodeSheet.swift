@@ -10,7 +10,7 @@ struct EpisodeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var detail = Loader<EpisodeDetailView>()
     @State private var wanted: Bool
-    @State private var lookForCopies = false
+    @State private var findCopies: FindCopiesTarget?
 
     init(model: TitleModel, season: Int, episode: EpisodeView) {
         self.model = model
@@ -36,7 +36,7 @@ struct EpisodeSheet: View {
 
                     if let d = detail.value {
                         if d.files.isEmpty {
-                            Text(wanted ? "No file for this episode yet. Marquee keeps looking while it's Wanted." : "No file for this episode, and it's not Wanted, so Marquee leaves it alone.").font(.subheadline).foregroundStyle(.muted)
+                            Text(wanted ? "No file for this episode yet." : "No file for this episode, and it's not Wanted.").font(.subheadline).foregroundStyle(.muted)
                         }
                         ForEach(d.files) { f in
                             VStack(alignment: .leading, spacing: 2) {
@@ -54,7 +54,9 @@ struct EpisodeSheet: View {
                     } else if detail.loading {
                         Skeleton(height: 60)
                     }
-                    Button("Look for copies of this episode") { lookForCopies = true }.buttonStyle(QuietButtonStyle())
+                    if episode.aired {
+                        Button("Find copies of this episode", systemImage: "magnifyingglass") { findCopies = FindCopiesTarget(season: season, episode: episode.episode) }.buttonStyle(QuietButtonStyle())
+                    }
                 }
                 .padding(16)
             }
@@ -66,7 +68,7 @@ struct EpisodeSheet: View {
                     try await app.client.get("\(model.base)/seasons/\(season)/episodes/\(episode.episode)")
                 }
             }
-            .sheet(isPresented: $lookForCopies) { CopiesSheet(model: model, season: season, episode: episode.episode) }
+            .sheet(item: $findCopies) { FindCopiesSheet(title: model, target: $0) }
         }
         .presentationDetents([.large])
         .presentationBackground(Color(hex: 0x0E1117))

@@ -1,5 +1,5 @@
-import type { TmdbApi, TmdbCard, TmdbCollection, TmdbDiscoverQuery, TmdbEpisode, TmdbExtras, TmdbList, TmdbMovie, TmdbPerson, TmdbSearchResult, TmdbShow } from '../../src/library/tmdb.js';
-import { GENRES, SERVICES, TmdbError } from '../../src/library/tmdb.js';
+import type { TmdbApi, TmdbCard, TmdbCollection, TmdbDiscoverQuery, TmdbEpisode, TmdbExtras, TmdbList, TmdbMovie, TmdbPerson, TmdbPersonHit, TmdbSearchResult, TmdbShow, TmdbStudio } from '../../src/library/tmdb.js';
+import { GENRES, NETWORKS, SERVICES, TmdbError } from '../../src/library/tmdb.js';
 import { normalizeTitle } from '../../src/library/parse.js';
 
 /** A tiny TMDB with a handful of real titles, for tests. */
@@ -202,16 +202,38 @@ export class FakeTmdb implements TmdbApi {
   async discover(kind: 'movie' | 'series', q: TmdbDiscoverQuery): Promise<TmdbCard[]> {
     this.check(`discover:${kind}:${JSON.stringify(q)}`);
     const keys = q.provider ? SERVICES.filter((x) => x.ids.some((id) => q.provider!.includes(id))).map((x) => x.key as string) : null;
-    let out = this.all(kind).filter((c) => (!q.genre || c.genreIds.includes(q.genre)) && (!keys || (DISC[c.tmdbId]?.providers ?? []).some((p) => keys.includes(p))));
+    const made = (id: number) => [...MOVIES, ...SHOWS].find((x) => x.tmdbId === id)?.companies ?? [];
+    const by = q.company ? this.companies().get(q.company) : q.network ? NETWORKS.find((n) => n.id === q.network)?.name : null;
+    if (q.network && kind === 'movie') return [];
+    let out = this.all(kind).filter((c) => (!q.genre || c.genreIds.includes(q.genre)) && (!keys || (DISC[c.tmdbId]?.providers ?? []).some((p) => keys.includes(p))) && (!by || made(c.tmdbId).includes(by)));
     if (q.from) out = out.filter((c) => (c.date ?? '') >= q.from!);
     if (q.to) out = out.filter((c) => (c.date ?? '') <= q.to!);
-    const by = q.sort ?? 'popularity.desc';
-    return out.sort((a, b) => (by === 'vote_average.desc' ? b.score - a.score : by === 'date.desc' ? (b.date ?? '').localeCompare(a.date ?? '') : b.popularity - a.popularity));
+    const order = q.sort ?? 'popularity.desc';
+    return out.sort((a, b) => (order === 'vote_average.desc' ? b.score - a.score : order === 'date.desc' ? (b.date ?? '').localeCompare(a.date ?? '') : b.popularity - a.popularity));
   }
   async recommendations(kind: 'movie' | 'series', id: number): Promise<TmdbCard[]> {
     this.check(`recommendations:${kind}:${id}`);
     const pool = new Set((kind === 'movie' ? MOVIES : SHOWS).map((x) => x.tmdbId));
     return (DISC[id]?.recs ?? []).filter((r) => pool.has(r)).map((r) => this.card(kind, r));
+  }
+  /** Every company named in the fakes, with an id from its place in the list. */
+  private companies(): Map<number, string> {
+    const names = [...new Set([...MOVIES, ...SHOWS].flatMap((x) => x.companies ?? []))].sort();
+    return new Map(names.map((n, i) => [1000 + i, n]));
+  }
+  async searchPeople(query: string): Promise<TmdbPersonHit[]> {
+    this.check(`searchPeople:${query}`);
+    return matches('A. Actor', query) ? [{ id: 501, name: 'A. Actor', profilePath: '/actor.jpg', department: 'Acting', knownFor: ['Dune: Part Two', 'Severance'], popularity: 50 }] : [];
+  }
+  async searchCompanies(query: string): Promise<TmdbStudio[]> {
+    this.check(`searchCompanies:${query}`);
+    return [...this.companies()].filter(([, n]) => matches(n, query) && !NETWORKS.some((x) => x.name === n)).map(([id, name]) => ({ id, name, logoPath: null }));
+  }
+  async studio(kind: 'company' | 'network', id: number): Promise<TmdbStudio> {
+    this.check(`studio:${kind}:${id}`);
+    const name = kind === 'network' ? NETWORKS.find((n) => n.id === id)?.name : this.companies().get(id);
+    if (!name) throw new TmdbError(404, 'not found');
+    return { id, name, logoPath: null };
   }
   /** Everyone in the fakes is "A. Actor" (id 501), in every movie and show. */
   async person(id: number): Promise<TmdbPerson> {

@@ -173,6 +173,8 @@ describe('fixtures for the iPhone app', () => {
       ['discover-season', await get('/api/discover/title/series/95396/season/2')],
       ['discover-search', await get('/api/discover/search?q=dune')],
       ['library-search', await get('/api/library/search?q=dune')],
+      ['discover-find', await get('/api/discover/find?q=a')],
+      ['discover-browse', await get('/api/discover/browse?by=genre&value=Drama')],
       ['calendar', await get('/api/calendar?from=2026-11-18&days=14')],
       ['copies', { status: copies.status, body: { ...(copies.body as object), searchId: '<id>' } }],
       ['history-title', await get(`/api/history?movieId=${dune.id}`)],

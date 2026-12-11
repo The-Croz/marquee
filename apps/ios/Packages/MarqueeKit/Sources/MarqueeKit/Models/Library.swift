@@ -77,10 +77,69 @@ public struct ProfilesView: Codable, Hashable, Sendable {
 }
 
 public struct WatchLink: Codable, Hashable, Sendable, Identifiable {
+    /// What a Jellyfin app needs to open one title as one person.
+    public struct JellyfinRef: Codable, Hashable, Sendable {
+        public var serverId: String
+        public var itemId: String
+        /// The viewer's linked Jellyfin user; without it Swiftfin can't open the title as them.
+        public var userId: String?
+        public init(serverId: String, itemId: String, userId: String?) {
+            self.serverId = serverId
+            self.itemId = itemId
+            self.userId = userId
+        }
+    }
+
     public var server: String
+    /// Opens the title in the server's web app.
     public var url: String
+    /// Plex: opens the title in the Plex app.
+    public var appUrl: String?
+    public var jellyfin: JellyfinRef?
 
     public var id: String { server }
+
+    public init(server: String, url: String, appUrl: String? = nil, jellyfin: JellyfinRef? = nil) {
+        self.server = server
+        self.url = url
+        self.appUrl = appUrl
+        self.jellyfin = jellyfin
+    }
+
+    /// Where "Watch in…" tries to go, best first: the app, then the web page if the app isn't there.
+    public func targets(jellyfinApp: JellyfinApp) -> [URL] {
+        var out: [URL] = []
+        if let appUrl, let u = URL(string: appUrl) { out.append(u) }
+        if server == "Jellyfin", let app = jellyfinApp.url(for: jellyfin) { out.append(app) }
+        if let web = URL(string: url) { out.append(web) }
+        return out
+    }
+}
+
+/// Which app "Watch in Jellyfin" opens on this iPhone.
+public enum JellyfinApp: String, CaseIterable, Identifiable, Sendable {
+    case swiftfin, infuse, browser
+    public var id: String { rawValue }
+    public var name: String {
+        switch self {
+        case .swiftfin: "Swiftfin"
+        case .infuse: "Infuse"
+        case .browser: "Web browser"
+        }
+    }
+
+    /// Swiftfin opens the title itself (swiftfin://server/user/item/id). Infuse can only be opened, not sent to a title.
+    public func url(for ref: WatchLink.JellyfinRef?) -> URL? {
+        switch self {
+        case .swiftfin:
+            guard let ref, let user = ref.userId else { return nil }
+            return URL(string: "swiftfin://\(ref.serverId)/\(user)/item/\(ref.itemId)")
+        case .infuse:
+            return URL(string: "infuse://")
+        case .browser:
+            return nil
+        }
+    }
 }
 
 public struct WatchLinks: Codable, Hashable, Sendable {

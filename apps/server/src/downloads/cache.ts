@@ -26,7 +26,8 @@ export interface CachedSearch {
 }
 
 const KEEP_MS = 60 * 60_000;
-const MAX = 100;
+// Live searches keep each step so a copy can be sent before the slowest Source answers.
+const MAX = 400;
 
 export class CopyCache {
   private readonly items = new Map<string, CachedSearch>();

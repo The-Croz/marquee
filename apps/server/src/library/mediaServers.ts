@@ -112,6 +112,8 @@ export interface MediaServerApi {
   item?(ref: string): Promise<ServerTitle | null>;
   /** Where people open this item in the server's own app. `publicUrl` is the address people use, if not Marquee's. */
   webLink?(ref: string, publicUrl: string | null): Promise<string>;
+  /** The server's own id (Plex's machine identifier, Jellyfin's server id), for links that open its iPhone app. */
+  serverId?(): Promise<string | null>;
   /** Plex: sets an item's labels to exactly these (pass the ones it has, plus new ones). */
   setLabels?(item: ServerTitle, kind: 'movie' | 'tv', labels: string[]): Promise<void>;
 }
@@ -505,6 +507,9 @@ export class PlexServerClient implements MediaServerApi {
     const rows = await this.list<PlexMeta>(`/status/sessions/history/all?sort=viewedAt:desc&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=2000&viewedAt>=${Math.floor(since / 1000)}`);
     return rows
       .filter((m) => (m.type === 'movie' || m.type === 'episode') && m.viewedAt)
+      // Plex keeps history for things since removed, sometimes without a title: name an episode by its number, skip a nameless movie.
+      .map((m) => (m.title || m.type !== 'episode' || m.index == null ? m : { ...m, title: `Episode ${m.index}` }))
+      .filter((m) => m.title)
       .map((m) => ({ ...plexItem(m), userId: String(m.accountID), user: names.get(String(m.accountID)) ?? `User ${m.accountID}`, key: String(m.ratingKey), playedAt: m.viewedAt! * 1000 }));
   }
 
@@ -553,9 +558,13 @@ export class PlexServerClient implements MediaServerApi {
     }
   }
 
-  async webLink(ref: string): Promise<string> {
+  async serverId(): Promise<string | null> {
     const body = (await (await this.get('/')).json()) as { MediaContainer?: { machineIdentifier?: string } };
-    const id = body.MediaContainer?.machineIdentifier;
+    return body.MediaContainer?.machineIdentifier ?? null;
+  }
+
+  async webLink(ref: string): Promise<string> {
+    const id = await this.serverId();
     if (!id) throw new MediaServerError(`${this.base} didn't say which Plex server it is.`);
     return `https://app.plex.tv/desktop/#!/server/${encodeURIComponent(id)}/details?key=${encodeURIComponent(`/library/metadata/${ref}`)}`;
   }
@@ -742,7 +751,7 @@ export class JellyfinClient implements MediaServerApi {
       const body = (await (await this.send(`/Users/${encodeURIComponent(u.Id)}/Items?${q}`)).json()) as { Items?: JfItem[] };
       for (const i of body.Items ?? []) {
         const at = i.UserData?.LastPlayedDate ? Date.parse(i.UserData.LastPlayedDate) : NaN;
-        if (Number.isFinite(at) && at >= since) out.push({ ...jfItem(i), userId: u.Id, user: u.Name, key: i.Id ?? '', playedAt: at });
+        if (Number.isFinite(at) && at >= since && i.Name) out.push({ ...jfItem(i), userId: u.Id, user: u.Name, key: i.Id ?? '', playedAt: at });
       }
     }
     return out.sort((a, b) => b.playedAt - a.playedAt);
@@ -803,10 +812,14 @@ export class JellyfinClient implements MediaServerApi {
     }
   }
 
+  async serverId(): Promise<string | null> {
+    return ((await (await this.send('/System/Info/Public')).json()) as { Id?: string }).Id ?? null;
+  }
+
   async webLink(ref: string, publicUrl: string | null): Promise<string> {
-    const info = (await (await this.send('/System/Info/Public')).json()) as { Id?: string };
+    const id = await this.serverId();
     const base = (publicUrl || this.base).replace(/\/+$/, '');
-    return `${base}/web/#/details?id=${encodeURIComponent(ref)}${info.Id ? `&serverId=${encodeURIComponent(info.Id)}` : ''}`;
+    return `${base}/web/#/details?id=${encodeURIComponent(ref)}${id ? `&serverId=${encodeURIComponent(id)}` : ''}`;
   }
 
   async scan(_library: MediaLibrary, folder: string): Promise<void> {

@@ -1,0 +1,180 @@
+{
+  "by": "genre",
+  "value": "Drama",
+  "heading": "Drama",
+  "logoPath": null,
+  "type": "all",
+  "cards": [
+    {
+      "kind": "movie",
+      "tmdbId": 402431,
+      "title": "Wicked",
+      "year": 2024,
+      "posterPath": "/wicked.jpg",
+      "backdropPath": "/back402431.jpg",
+      "overview": "About Wicked.",
+      "score": 7.4,
+      "genres": [
+        "Drama",
+        "Fantasy",
+        "Romance"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "series",
+      "tmdbId": 66732,
+      "title": "Stranger Things",
+      "year": 2016,
+      "posterPath": "/st.jpg",
+      "backdropPath": "/back66732.jpg",
+      "overview": "About Stranger Things.",
+      "score": 8.6,
+      "genres": [
+        "Sci-Fi & Fantasy",
+        "Mystery",
+        "Drama"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "series",
+      "tmdbId": 95396,
+      "title": "Severance",
+      "year": 2022,
+      "posterPath": "/sev.jpg",
+      "backdropPath": "/back95396.jpg",
+      "overview": "About Severance.",
+      "score": 8.4,
+      "genres": [
+        "Drama",
+        "Mystery",
+        "Sci-Fi & Fantasy"
+      ],
+      "state": "in_library",
+      "libraryId": 1,
+      "badge": null
+    },
+    {
+      "kind": "series",
+      "tmdbId": 136315,
+      "title": "The Bear",
+      "year": 2022,
+      "posterPath": "/bear.jpg",
+      "backdropPath": "/back136315.jpg",
+      "overview": "About The Bear.",
+      "score": 8.3,
+      "genres": [
+        "Drama",
+        "Comedy"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "movie",
+      "tmdbId": 1064213,
+      "title": "Anora",
+      "year": 2024,
+      "posterPath": "/anora.jpg",
+      "backdropPath": "/back1064213.jpg",
+      "overview": "About Anora.",
+      "score": 7.1,
+      "genres": [
+        "Drama",
+        "Comedy",
+        "Romance"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "movie",
+      "tmdbId": 603,
+      "title": "The Matrix",
+      "year": 1999,
+      "posterPath": "/matrix.jpg",
+      "backdropPath": "/back603.jpg",
+      "overview": "About The Matrix.",
+      "score": 8.2,
+      "genres": [
+        "Drama"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "movie",
+      "tmdbId": 335984,
+      "title": "Blade Runner 2049",
+      "year": 2017,
+      "posterPath": "/br2049.jpg",
+      "backdropPath": "/back335984.jpg",
+      "overview": "About Blade Runner 2049.",
+      "score": 7.5,
+      "genres": [
+        "Drama"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "movie",
+      "tmdbId": 78,
+      "title": "Blade Runner",
+      "year": 1982,
+      "posterPath": "/br.jpg",
+      "backdropPath": "/back78.jpg",
+      "overview": "About Blade Runner.",
+      "score": 7.9,
+      "genres": [
+        "Drama"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "movie",
+      "tmdbId": 604,
+      "title": "The Matrix Reloaded",
+      "year": 2003,
+      "posterPath": "/reloaded.jpg",
+      "backdropPath": "/back604.jpg",
+      "overview": "About The Matrix Reloaded.",
+      "score": 7,
+      "genres": [
+        "Drama"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    },
+    {
+      "kind": "movie",
+      "tmdbId": 605,
+      "title": "The Matrix Revolutions",
+      "year": 2003,
+      "posterPath": "/revolutions.jpg",
+      "backdropPath": "/back605.jpg",
+      "overview": "About The Matrix Revolutions.",
+      "score": 7,
+      "genres": [
+        "Drama"
+      ],
+      "state": "none",
+      "libraryId": null,
+      "badge": null
+    }
+  ],
+  "page": 1,
+  "more": false
+}

@@ -91,7 +91,8 @@ export async function sendFromSearch(
     movieId: t.movieId ?? null,
     seriesId: t.seriesId ?? null,
     season: t.season ?? null,
-    episodes: t.episode !== undefined ? JSON.stringify([t.episode]) : null,
+    // A season pack sent from one episode's search brings the whole season: every episode in it goes in the library.
+    episodes: t.episode !== undefined && !d.parsed.fullSeason ? JSON.stringify([t.episode]) : null,
     title: d.copy.title,
     infoHash: torrent.infoHash,
     sourceId: d.copy.sourceId || null,

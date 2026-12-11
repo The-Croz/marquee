@@ -84,6 +84,11 @@ describe('site text', () => {
     expect(parseBytes('700 MiB')).toBe(700 * 1024 ** 2);
     expect(parseBytes('1,234.5 MB')).toBe(Math.round(1234.5 * 1024 ** 2));
     expect(parseBytes('1,5 GB')).toBe(Math.round(1.5 * 1024 ** 3));
+    // 1337x and LimeTorrents put the seeders right after the size in one cell.
+    expect(parseBytes('1.4 GB123')).toBe(Math.round(1.4 * 1024 ** 3));
+    expect(parseBytes('750.2 MB 45')).toBe(Math.round(750.2 * 1024 ** 2));
+    expect(parseBytes('2.1GB')).toBe(Math.round(2.1 * 1024 ** 3));
+    expect(parseBytes('512 bytes')).toBe(512);
     expect(parseBytes('123456789')).toBe(123456789);
     expect(parseBytes('nothing')).toBeNull();
   });

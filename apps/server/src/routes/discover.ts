@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { PersonDetail, DiscoverCard, DiscoverPage, DiscoverPrefs, DiscoverTitle, SeasonPreview, ServiceTop } from '@marquee/shared';
-import { discoverPerson, discoverPage, discoverSearch, discoverSeason, discoverTitle, readPrefs, serviceTop, writePrefs, type DiscoverDeps } from '../discover/service.js';
+import type { BrowsePage, FindResult, PersonDetail, DiscoverCard, DiscoverPage, DiscoverPrefs, DiscoverTitle, SeasonPreview, ServiceTop } from '@marquee/shared';
+import { discoverBrowse, discoverFind, discoverPerson, discoverPage, discoverSearch, discoverSeason, discoverTitle, readPrefs, serviceTop, writePrefs, type DiscoverDeps } from '../discover/service.js';
 import { SERVICES } from '../library/tmdb.js';
 import { requireUser, type Ctx, type Env } from '../http.js';
 import { scanSources } from './library.js';
@@ -32,6 +32,27 @@ discoverRoutes.get('/search', async (c) => {
   const user = requireUser(c);
   const q = z.object({ q: z.string().trim().min(1, 'Type something to look for.').max(200), type: z.enum(['all', 'movie', 'series']).default('all') }).parse(c.req.query());
   return c.json<{ results: DiscoverCard[] }>({ results: await discoverSearch(discoverDeps(c), user, q.q, q.type) });
+});
+
+/** People, studios and networks, and genres for a search box's other modes. */
+discoverRoutes.get('/find', async (c) => {
+  requireUser(c);
+  const q = z.object({ q: z.string().trim().max(200).default(''), mode: z.enum(['all', 'people', 'studios', 'genres']).default('all') }).parse(c.req.query());
+  return c.json<FindResult>(await discoverFind(discoverDeps(c), q.q, q.mode));
+});
+
+/** A studio's, network's or genre's titles, most popular first. */
+discoverRoutes.get('/browse', async (c) => {
+  const user = requireUser(c);
+  const q = z
+    .object({
+      by: z.enum(['genre', 'company', 'network']),
+      value: z.string().trim().min(1).max(100),
+      type: z.enum(['all', 'movie', 'series']).default('all'),
+      page: z.coerce.number().int().min(1).max(50).default(1),
+    })
+    .parse(c.req.query());
+  return c.json<BrowsePage>(await discoverBrowse(discoverDeps(c), user, q));
 });
 
 discoverRoutes.get('/top', async (c) => {

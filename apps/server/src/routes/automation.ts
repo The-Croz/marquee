@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AutomationView, WantedRunView } from '@marquee/shared';
 import { requireAdmin, type Ctx, type Env } from '../http.js';
-import { automationView } from '../downloads/automation.js';
+import { automationView, setRequestsGrab } from '../downloads/automation.js';
 import { lookForWanted, setLookingForWanted } from '../downloads/wanted.js';
 import { setDailyLimit } from '../downloads/wantedLimits.js';
 import { catchNewEpisodes, lookForWantedTv, setLookingForWantedTv } from '../downloads/wantedTv.js';
@@ -21,12 +21,13 @@ automationRoutes.get('/', (c) => {
 automationRoutes.put('/', async (c) => {
   requireAdmin(c);
   const body = z
-    .object({ movies: z.boolean().optional(), tv: z.boolean().optional(), dailyLimit: z.number().int().min(0).max(1000).optional() })
+    .object({ movies: z.boolean().optional(), tv: z.boolean().optional(), dailyLimit: z.number().int().min(0).max(1000).optional(), requestsGrab: z.boolean().optional() })
     .parse(await c.req.json());
   const { db } = c.get('deps');
   if (body.movies !== undefined) setLookingForWanted(db, body.movies);
   if (body.tv !== undefined) setLookingForWantedTv(db, body.tv);
   if (body.dailyLimit !== undefined) setDailyLimit(db, body.dailyLimit);
+  if (body.requestsGrab !== undefined) setRequestsGrab(db, body.requestsGrab);
   return c.json<AutomationView>(view(c));
 });
 

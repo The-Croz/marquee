@@ -249,7 +249,12 @@ export interface PlexLabelSettings {
 /** "Watch in Plex": where a library title opens in a media server's own app. */
 export interface WatchLink {
   server: 'Plex' | 'Jellyfin';
+  /** Opens the title in the server's web app. */
   url: string;
+  /** Plex: opens the title in the Plex iPhone app (plex://preplay). */
+  appUrl: string | null;
+  /** Jellyfin: what an iPhone app such as Swiftfin needs to open the title. `userId` is the viewer's linked Jellyfin user, if any. */
+  jellyfin: { serverId: string; itemId: string; userId: string | null } | null;
 }
 
 export interface MediaLibraryView {
@@ -548,6 +553,8 @@ export interface MediaFileView {
 
 export interface MovieDetail {
   id: number;
+  /** Automatic searching is on for this kind: Wanted means Marquee searches and downloads by itself. Off, you pick copies. */
+  autoSearch: boolean;
   tmdbId: number;
   imdbId: string | null;
   title: string;
@@ -622,6 +629,8 @@ export interface SeasonView {
 
 export interface ShowDetail {
   id: number;
+  /** Automatic searching is on for this kind: Wanted means Marquee searches and downloads by itself. Off, you pick copies. */
+  autoSearch: boolean;
   tmdbId: number;
   tvdbId: number | null;
   title: string;
@@ -853,6 +862,12 @@ export interface CopyView {
   rules: CopyRuleView[];
   rejections: CopyRejection[];
   accepted: boolean;
+  /** Its place among the copies Marquee would take, 1 = best pick; null when turned down. */
+  rank: number | null;
+  /** In plain words: "top" is the profile's best quality, "lower" a quality it still takes. Null when turned down. */
+  grade: 'top' | 'lower' | null;
+  /** A whole-season copy that has the one episode you searched for: turned down only for being a pack. */
+  coversEpisode: boolean;
   /** What the name says, for badges. */
   details: { resolution: number | null; hdr: string[]; codec: string | null; audio: string | null; atmos: boolean; service: string | null; group: string | null; editions: string[]; repack: boolean };
 }
@@ -864,6 +879,16 @@ export interface SourceSearchOutcome {
   results: number;
   ms: number;
   message: string | null;
+}
+
+/** One step of a live search (`POST …/search/live`, server-sent events named "progress"). */
+export interface LiveSearchStep {
+  /** The last step: every Source has answered. */
+  done: boolean;
+  /** Sources still being asked. */
+  pending: string[];
+  /** The copies so far, judged. Each step has its own searchId, so a copy can be sent at once. */
+  result: CopiesResult;
 }
 
 export interface CopiesResult {
@@ -1147,6 +1172,8 @@ export interface AutomationView {
   /** Copies Marquee may send by itself in 24 hours (0 = no limit), and how many it has sent in the last 24 hours. */
   dailyLimit: number;
   sentToday: number;
+  /** Approved requests search and download a copy at once; off, they wait for an admin to pick one. */
+  requestsGrab: boolean;
 }
 
 export interface AutomationKind {
@@ -1354,6 +1381,44 @@ export interface CastMember {
   name: string;
   character: string | null;
   profilePath: string | null;
+}
+
+/** A person in search: an actor, director, writer or producer. */
+export interface PersonHit {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  /** "Acting", "Directing", "Production"… */
+  department: string | null;
+  /** A few titles they're known for. */
+  knownFor: string[];
+}
+
+/** A studio (makes movies and shows) or a network (airs shows) in search. */
+export interface StudioHit {
+  kind: 'company' | 'network';
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+
+/** `/api/discover/find`: people, studios and networks, and genres for a search. Titles come from the title search. */
+export interface FindResult {
+  people: PersonHit[];
+  studios: StudioHit[];
+  genres: string[];
+}
+
+/** `/api/discover/browse`: what a studio, network or genre has, most popular first. */
+export interface BrowsePage {
+  by: 'genre' | 'company' | 'network';
+  value: string;
+  heading: string;
+  logoPath: string | null;
+  type: 'all' | 'movie' | 'series';
+  cards: DiscoverCard[];
+  page: number;
+  more: boolean;
 }
 
 /** An actor or director on TMDB and what they've been in. */

@@ -24,9 +24,10 @@ import { RequestsPage } from './pages/Requests';
 import { WatchSyncPage } from './pages/WatchSync';
 import { AutomationPage } from './pages/Automation';
 import { CustomizePage, DiscoverSettingsPage, NotificationSettingsLayout, NotificationsPage } from './pages/NotificationSettings';
-import { LibraryHome, LibraryPage, LibraryRedirect } from './pages/Library';
+import { LibraryPage, LibraryRedirect } from './pages/Library';
 import { DiscoverTitlePage, MovieDetailPage, ShowDetailPage } from './pages/Title';
 import { TmdbPersonPage } from './pages/TmdbPerson';
+import { StudioPage } from './pages/Studio';
 import { UnmatchedPage } from './pages/Unmatched';
 import { MissingFilesPage } from './pages/MissingFiles';
 import { ManualImportPage } from './pages/ManualImport';
@@ -62,8 +63,9 @@ const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: 'discover', element: <DiscoverPageView /> },
       { path: 'discover/person/:id', element: <TmdbPersonPage /> },
+      { path: 'discover/studio/:kind/:id', element: <StudioPage /> },
       { path: 'discover/:kind/:id', element: <DiscoverTitlePage /> },
-      { path: 'library', element: <LibraryHome /> },
+      { path: 'library', element: <RequireUser render={(s) => <LibraryPage key="all" kind="all" user={s.user} />} /> },
       { path: 'library/movies', element: <RequireUser render={(s) => <LibraryPage key="movies" kind="movie" user={s.user} />} /> },
       { path: 'library/shows', element: <RequireUser render={(s) => <LibraryPage key="shows" kind="series" user={s.user} />} /> },
       { path: 'movies', element: <LibraryRedirect to="movies" /> },

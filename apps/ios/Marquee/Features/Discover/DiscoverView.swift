@@ -19,8 +19,7 @@ struct DiscoverView: View {
                         if page.rows.isEmpty {
                             MessageView(title: "Nothing to show here.", detail: "Try another service or kind of title.")
                         }
-                        Text("Movie and show information from TMDB. Where to watch comes from JustWatch through TMDB.")
-                            .font(.caption2).foregroundStyle(.dim).padding(.horizontal, 20).padding(.bottom, 24)
+                        Color.clear.frame(height: 24)
                     }
                 }
                 .refreshable { await model.load(app) }
@@ -39,7 +38,7 @@ struct DiscoverView: View {
                     AvatarButton { app.showingYou = true }.accessibilityIdentifier("avatar")
                 }
             }
-            .navigationDestination(for: TitleRoute.self) { TitleView(route: $0) }
+            .marqueeDestinations()
         }
         .task(id: "\(model.type)|\(model.service)|\(model.genre ?? "")") { await model.load(app) }
         .sheet(item: $opened) { card in DiscoverTitleSheet(card: card) }

@@ -67,7 +67,7 @@ export function AutomationPage() {
       setBusy(false);
     }
   }
-  const save = (body: Partial<{ movies: boolean; tv: boolean; dailyLimit: number }>) =>
+  const save = (body: Partial<{ movies: boolean; tv: boolean; dailyLimit: number; requestsGrab: boolean }>) =>
     act(async () => {
       queryClient.setQueryData(KEY, await api<AutomationView>('/automation', { method: 'PUT', body }));
     });
@@ -106,7 +106,7 @@ export function AutomationPage() {
                   {t.title}
                 </span>
                 <span className="text-sm text-dim">
-                  {t.when} ·{' '}
+                  {kv.on ? t.when : 'Off: Wanted titles wait for you to pick a copy'} ·{' '}
                   <Link to={t.library} className={cx(kv.wanted === 0 && kv.on ? 'text-amber' : 'text-muted')}>
                     {kv.wanted === 0 ? `No ${t.noun[1]} are Wanted yet` : `${kv.wanted} ${kv.wanted === 1 ? t.noun[0] : t.noun[1]} Wanted`}
                   </Link>
@@ -116,6 +116,15 @@ export function AutomationPage() {
             </div>
           );
         })}
+        <div className="flex items-center gap-4 border-t border-line py-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-body font-medium">Download requests by themselves</span>
+            <span className="text-sm text-dim">
+              {v.requestsGrab ? 'An approved request searches and downloads the best copy at once' : 'Off: an approved request waits for you to pick a copy from its page'}
+            </span>
+          </div>
+          <Switch checked={v.requestsGrab} label="Download requests by themselves" disabled={busy} onChange={(on) => void save({ requestsGrab: on })} />
+        </div>
         <div className="flex flex-wrap items-center gap-4 border-t border-line py-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <label htmlFor="daily-limit" className="text-body font-medium">

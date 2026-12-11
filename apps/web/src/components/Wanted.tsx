@@ -104,7 +104,7 @@ export function WantedToggle({ path, wanted, label, compact, disabled, offLabel 
         aria-label={label}
         disabled={busy || disabled}
         onClick={flip}
-        title={shown ? 'Marquee looks for it by itself. Tap to stop.' : 'Marquee won’t look for it by itself. Tap to start.'}
+        title={label}
         className={cx(
           'inline-flex min-h-11 items-center gap-2 rounded-full font-medium whitespace-nowrap disabled:opacity-50',
           compact ? 'px-1.5 text-xs' : 'border px-4 text-sm',

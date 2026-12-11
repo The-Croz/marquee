@@ -244,3 +244,70 @@ public struct DiscoverPrefs: Codable, Hashable, Sendable {
         self.all = all
     }
 }
+
+// MARK: Search by person, studio, network and genre
+
+public struct PersonHit: Codable, Hashable, Sendable, Identifiable {
+    public var id: Int
+    public var name: String
+    public var profilePath: String?
+    public var department: String?
+    public var knownFor: [String]
+}
+
+public struct StudioHit: Codable, Hashable, Sendable, Identifiable {
+    /// "company" (a studio) or "network".
+    public var kind: String
+    public var id: Int
+    public var name: String
+    public var logoPath: String?
+    public var key: String { "\(kind)-\(id)" }
+}
+
+public struct FindResult: Codable, Hashable, Sendable {
+    public var people: [PersonHit]
+    public var studios: [StudioHit]
+    public var genres: [String]
+    public init(people: [PersonHit] = [], studios: [StudioHit] = [], genres: [String] = []) {
+        self.people = people
+        self.studios = studios
+        self.genres = genres
+    }
+}
+
+/// A studio's, network's or genre's titles.
+public struct BrowsePage: Codable, Hashable, Sendable {
+    public var by: String
+    public var value: String
+    public var heading: String
+    public var logoPath: String?
+    public var type: String
+    public var cards: [DiscoverCard]
+    public var page: Int
+    public var more: Bool
+}
+
+/// One of a person's titles, with their part.
+public struct PersonCredit: Decodable, Hashable, Sendable, Identifiable {
+    public var card: DiscoverCard
+    public var role: String?
+    public var id: String { card.id }
+    enum Keys: String, CodingKey { case role }
+    public init(from decoder: any Decoder) throws {
+        card = try DiscoverCard(from: decoder)
+        role = try decoder.container(keyedBy: Keys.self).decodeIfPresent(String.self, forKey: .role)
+    }
+}
+
+/// An actor, director or producer, and what they've been in.
+public struct PersonDetail: Decodable, Hashable, Sendable {
+    public var id: Int
+    public var name: String
+    public var profilePath: String?
+    public var biography: String?
+    public var birthday: String?
+    public var deathday: String?
+    public var placeOfBirth: String?
+    public var knownFor: String?
+    public var credits: [PersonCredit]
+}

@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { ServicesView, WatchLink } from '@marquee/shared';
 import { schema } from '../src/db/index.js';
@@ -32,9 +33,24 @@ describe('Watch in Plex or Jellyfin', () => {
     const res = await call(t.app, 'GET', `/api/movies/${t.movie.id}/watch`, undefined, t.jessie);
     expect(res.status).toBe(200);
     expect((res.body as { links: WatchLink[] }).links).toEqual([
-      { server: 'Plex', url: 'https://app.plex.tv/desktop/#!/server/fake-machine/details?key=%2Flibrary%2Fmetadata%2F501' },
-      { server: 'Jellyfin', url: 'https://jellyfin.example.com/web/#/details?id=jf-matrix&serverId=fake-server' },
+      {
+        server: 'Plex',
+        url: 'https://app.plex.tv/desktop/#!/server/fake-machine/details?key=%2Flibrary%2Fmetadata%2F501',
+        appUrl: 'plex://preplay/?metadataKey=%2Flibrary%2Fmetadata%2F501&server=fake-machine',
+        jellyfin: null,
+      },
+      {
+        server: 'Jellyfin',
+        url: 'https://jellyfin.example.com/web/#/details?id=jf-matrix&serverId=fake-server',
+        appUrl: null,
+        // Jessie isn't linked to a Jellyfin user yet, so the phone can't open Swiftfin as her.
+        jellyfin: { serverId: 'fake-server', itemId: 'jf-matrix', userId: null },
+      },
     ]);
+    // Once linked, the phone has what Swiftfin needs: swiftfin://server/user/item/id.
+    t.db.update(schema.users).set({ jellyfinId: 'jf-user-jessie' }).where(eq(schema.users.username, 'jessie')).run();
+    const linked = (await call(t.app, 'GET', `/api/movies/${t.movie.id}/watch`, undefined, t.jessie)).body as { links: WatchLink[] };
+    expect(linked.links[1]!.jellyfin).toEqual({ serverId: 'fake-server', itemId: 'jf-matrix', userId: 'jf-user-jessie' });
     expect(((await call(t.app, 'GET', '/api/settings/services', undefined, t.admin)).body as ServicesView).jellyfin.publicUrl).toBe('https://jellyfin.example.com');
     // The second time, the ids Marquee remembered are used: no reading the whole list again.
     const reads = t.plex.titleReads;
@@ -51,7 +67,7 @@ describe('Watch in Plex or Jellyfin', () => {
     t.jf.titleList.push({ kind: 'tv', ref: 'jf-bluey', keys: ['tvdb:353546'] });
     t.plex.fail = 'Couldn’t reach Plex.';
     const res = (await call(t.app, 'GET', `/api/shows/${t.show.id}/watch`, undefined, t.kid)).body as { links: WatchLink[] };
-    expect(res.links).toEqual([{ server: 'Jellyfin', url: 'http://jf:8096/web/#/details?id=jf-bluey&serverId=fake-server' }]);
+    expect(res.links.map((l) => l.url)).toEqual(['http://jf:8096/web/#/details?id=jf-bluey&serverId=fake-server']);
     expect((await call(t.app, 'GET', `/api/movies/${t.movie.id}/watch`, undefined, t.kid)).status).toBe(404);
   });
 });

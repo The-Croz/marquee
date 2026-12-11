@@ -35,7 +35,7 @@ private struct TabChrome: ViewModifier {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.ink)
             .navigationTitle(title)
-            .navigationDestination(for: TitleRoute.self) { TitleView(route: $0) }
+            .marqueeDestinations()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     AvatarButton { app.showingYou = true }.accessibilityIdentifier("avatar")
