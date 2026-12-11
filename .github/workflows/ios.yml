@@ -1,0 +1,35 @@
+name: iPhone tests
+
+# The iPhone app's logic (models, API client), only when something it reads changes.
+# The app is built and uploaded from a Mac (make -C apps/ios archive), not here.
+# GitHub's macOS 26 machines are sometimes all busy, so this never blocks a merge
+# and gives up quietly; run `make -C apps/ios test` on a Mac before shipping.
+on:
+  pull_request:
+    paths:
+      - 'apps/ios/**'
+      - 'packages/shared/**'
+      - 'apps/server/test/appFixtures.test.ts'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/ios/**'
+      - 'packages/shared/**'
+      - 'apps/server/test/appFixtures.test.ts'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    # Swift 6.2 needs the macOS 26 image.
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: apps/ios/Packages/MarqueeKit
