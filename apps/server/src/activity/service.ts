@@ -40,6 +40,7 @@ export async function syncPlays(deps: Deps): Promise<{ added: number; problems: 
       // A day of overlap catches anything the server recorded late; duplicates are ignored.
       const since = last ? last - DAY : now() - 365 * DAY;
       for (const p of await server.history(since)) {
+        if (!p.title) continue; // never let one nameless entry stop the rest
         const r = db
           .insert(plays)
           .values({ server: kind, serverUserId: p.userId, userName: p.user, itemKey: p.key, kind: p.kind, title: p.title, show: p.show, season: p.season, episode: p.episode, year: p.year, tmdbId: p.tmdbId, playedAt: p.playedAt })

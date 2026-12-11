@@ -86,6 +86,25 @@ describe('Resume points', () => {
     }
   });
 
+  it('waits and tries again when another sync is already going', async () => {
+    vi.useFakeTimers();
+    try {
+      const { HttpError } = await import('../src/http.js');
+      let calls = 0;
+      const soon = syncAfterPlays(async () => {
+        calls += 1;
+        if (calls === 1) throw new HttpError(409, 'busy', 'A sync is already going.');
+      }, () => true, 20_000);
+      soon();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toBe(1);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('Activity calls back when a play of 30 seconds or more stops', async () => {
     const plex = new FakeMediaServer('plex');
     let clock = NOW;

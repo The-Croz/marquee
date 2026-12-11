@@ -199,12 +199,17 @@ export function syncStatus(db: Db): WatchSyncStatus {
  */
 export function syncAfterPlays(run: () => Promise<unknown>, enabled: () => boolean, delayMs = 20_000): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  return () => {
+  const schedule = (): void => {
     if (!enabled() || timer) return;
     timer = setTimeout(() => {
       timer = null;
-      run().catch((err) => console.error('[watch-sync] after a play:', (err as Error).message));
+      run().catch((err) => {
+        // Another sync (the timer or the page) is going: this play's changes wait for the next turn.
+        if ((err as { code?: string }).code === 'busy') return schedule();
+        console.error('[watch-sync] after a play:', (err as Error).message);
+      });
     }, delayMs);
     timer.unref?.();
   };
+  return schedule;
 }

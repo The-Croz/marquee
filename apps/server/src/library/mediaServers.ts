@@ -505,6 +505,9 @@ export class PlexServerClient implements MediaServerApi {
     const rows = await this.list<PlexMeta>(`/status/sessions/history/all?sort=viewedAt:desc&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=2000&viewedAt>=${Math.floor(since / 1000)}`);
     return rows
       .filter((m) => (m.type === 'movie' || m.type === 'episode') && m.viewedAt)
+      // Plex keeps history for things since removed, sometimes without a title: name an episode by its number, skip a nameless movie.
+      .map((m) => (m.title || m.type !== 'episode' || m.index == null ? m : { ...m, title: `Episode ${m.index}` }))
+      .filter((m) => m.title)
       .map((m) => ({ ...plexItem(m), userId: String(m.accountID), user: names.get(String(m.accountID)) ?? `User ${m.accountID}`, key: String(m.ratingKey), playedAt: m.viewedAt! * 1000 }));
   }
 
@@ -742,7 +745,7 @@ export class JellyfinClient implements MediaServerApi {
       const body = (await (await this.send(`/Users/${encodeURIComponent(u.Id)}/Items?${q}`)).json()) as { Items?: JfItem[] };
       for (const i of body.Items ?? []) {
         const at = i.UserData?.LastPlayedDate ? Date.parse(i.UserData.LastPlayedDate) : NaN;
-        if (Number.isFinite(at) && at >= since) out.push({ ...jfItem(i), userId: u.Id, user: u.Name, key: i.Id ?? '', playedAt: at });
+        if (Number.isFinite(at) && at >= since && i.Name) out.push({ ...jfItem(i), userId: u.Id, user: u.Name, key: i.Id ?? '', playedAt: at });
       }
     }
     return out.sort((a, b) => b.playedAt - a.playedAt);
