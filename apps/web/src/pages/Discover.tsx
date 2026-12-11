@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { DiscoverCard, DiscoverPage, DiscoverPrefs, ServiceChip, ServiceTop } from '@marquee/shared';
+import type { FindResult, DiscoverCard, DiscoverPage, DiscoverPrefs, ServiceChip, ServiceTop } from '@marquee/shared';
 import { api, ApiFailure } from '../api';
 import { Hero, Row, TitleCard } from '../components/Discover';
 import { Notice, cx } from '../components/ui';
@@ -136,7 +136,15 @@ function KindSwitch({ value, onChange }: { value: 'all' | 'movie' | 'series'; on
 }
 
 /** Search results as you type: posters you can open and ask for. */
-function Results({ q, type, onType, trailers }: { q: string; type: 'all' | 'movie' | 'series'; onType: (v: 'all' | 'movie' | 'series') => void; trailers: boolean }) {
+function Results({ q, type, onType, trailers, mode }: { q: string; type: 'all' | 'movie' | 'series'; onType: (v: 'all' | 'movie' | 'series') => void; trailers: boolean; mode: 'all' | 'titles' }) {
+  // In "All", no titles is fine when a person, studio or genre matched: say nothing then.
+  const others = useQuery({
+    queryKey: ['discover', 'find', 'all', q],
+    queryFn: () => api<FindResult>(`/discover/find?${new URLSearchParams({ q, mode: 'all' })}`),
+    staleTime: 5 * 60_000,
+    enabled: mode === 'all',
+  }).data;
+  const othersFound = !!others && others.people.length + others.studios.length + others.genres.length > 0;
   const { data, isFetching, error } = useQuery({
     queryKey: ['discover', 'search', q],
     queryFn: () => api<{ results: DiscoverCard[] }>(`/discover/search?${new URLSearchParams({ q, type: 'all' })}`),
@@ -146,6 +154,7 @@ function Results({ q, type, onType, trailers }: { q: string; type: 'all' | 'movi
   const all = data?.results ?? [];
   const shown = all.filter((c) => type === 'all' || c.kind === type);
   const movies = all.filter((c) => c.kind === 'movie').length;
+  if (mode === 'all' && data && shown.length === 0 && othersFound) return null;
   return (
     <section aria-labelledby="results-h" aria-busy={isFetching} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +272,7 @@ export function DiscoverPageView() {
 
       {q && <ModeChips value={mode} onChange={(m) => set({ m })} />}
       {q && mode !== 'titles' && <FindSections q={q} mode={mode} />}
-      {q && (mode === 'all' || mode === 'titles') && <Results q={q} type={type} onType={(v) => set({ type: v })} trailers={trailers} />}
+      {q && (mode === 'all' || mode === 'titles') && <Results q={q} mode={mode} type={type} onType={(v) => set({ type: v })} trailers={trailers} />}
 
       {!q && genre && (
         <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">

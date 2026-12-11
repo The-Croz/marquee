@@ -41,7 +41,6 @@ struct DiscoverTitleSheet: View {
                         } else if let problem = title.problem {
                             MessageView(title: problem.title, detail: problem.advice, actionTitle: "Try again") { Task { await load() } }
                         }
-                        Text("Information from TMDB.").font(.caption2).foregroundStyle(.dim)
                     }
                     .padding(.horizontal, 16)
                 }

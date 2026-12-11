@@ -17,7 +17,7 @@ struct HomeView: View {
             }
             .background(.ink)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: TitleRoute.self) { TitleView(route: $0) }
+            .marqueeDestinations()
             .navigationDestination(for: HomeDestination.self) { _ in WatchingScreen() }
         }
         // Once only: the refresh loop below holds on to the first model, so a new one would never load.

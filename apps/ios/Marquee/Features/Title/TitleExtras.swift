@@ -36,6 +36,7 @@ struct CastRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(cast.prefix(12), id: \.key) { m in
+                        NavigationLink(value: PersonRoute(id: m.id ?? 0, name: m.name)) {
                         VStack(spacing: 4) {
                             Group {
                                 if let url = TMDBImage.url(path: m.profilePath, size: .w185) {
@@ -46,6 +47,9 @@ struct CastRow: View {
                             Text(m.name).font(.caption2.weight(.semibold)).foregroundStyle(.textPrimary).lineLimit(2).multilineTextAlignment(.center).frame(width: 76)
                             if let c = m.character { Text(c).font(.caption2).foregroundStyle(.muted).lineLimit(1).frame(width: 76) }
                         }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(m.id == nil)
                         .accessibilityElement(children: .combine)
                     }
                 }

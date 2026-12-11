@@ -503,6 +503,17 @@ A walk through every iPhone screen and the web's Settings and tools; full write-
 - Demo: `seed-demo.sh` links the fake Prowlarr, so Sources and Health look real.
 - ⬜ Next (from the review): a demo title with copies so Downloads can be checked by hand; single sign-on returning to the page you asked for; iPhone Never pick and History paging; iPhone person pages; one Add button for admins on Discover's sheet.
 
+## Sync fixes, Find copies everywhere, search modes (2026-12-11) ✅
+
+- Plex history entries with no title (removed items) no longer stop the play import; the after-play watched sync waits and retries when another sync is running.
+- Sizes from 1337x and LimeTorrents read right when the seed count follows them ("1.4 GB123").
+- Watch in Plex opens the Plex app (`plex://preplay`); Watch in Jellyfin opens Swiftfin (`swiftfin://server/user/item/id`, needs the person's linked Jellyfin user), Infuse or the browser, chosen per phone in You → This iPhone.
+- iPhone title page: Find copies button, season ⋯ menu (Find copies, Want every episode, Want none), a search button on each aired episode. Find copies matches the web: season/episode/profile pickers, sort, every copy, each Source's answer, a details screen per release with a link to its page.
+- Settings → Automatic searching: new "Download requests by themselves" switch (on by default). Wanted already waits unless automatic searching is on; title pages now say which.
+- Search by people, studios & networks, and genres (web Discover and Search, iPhone search scopes); studio/network page `/discover/studio/:kind/:id`, iPhone person and browse screens; cast is tappable.
+- Library opens on All, with Movies and Shows tabs (web and iPhone). Fewer footnotes.
+- Network ids in `NETWORKS` (tmdb.ts) are from memory: check a few against TMDB on the live install.
+
 ## Milestone 7: iPhone app 🔨 (All four phases built; four stacked PRs open, none merged)
 
 **Summary (2026-11-25):** the iPhone app is built end to end in four stacked PRs, none merged (merging to `main` publishes the image your live server runs): [#56 phase 1, sign in, Home, Activity](https://github.com/The-Croz/marquee/pull/56) → [#57 phase 2, browse](https://github.com/The-Croz/marquee/pull/57) → [#58 phase 3, push, against a fake Apple](https://github.com/The-Croz/marquee/pull/58) → [#59 phase 4, Watching, Manage, TestFlight](https://github.com/The-Croz/marquee/pull/59). Merge them in that order (each targets the one below). Your steps are the - ✅ Home, Watching and Live Activities round (2026-11-26, from using it on the phone):

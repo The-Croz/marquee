@@ -9,6 +9,7 @@ struct YouSheet: View {
     @State private var confirmSignOut = false
     @State private var manage = ManageModel()
     @State private var pushing = PushCenter.shared
+    @AppStorage("jellyfinApp") private var jellyfinApp: JellyfinApp = .swiftfin
 
     var body: some View {
         let user = app.user
@@ -61,6 +62,12 @@ struct YouSheet: View {
                 }
 
                 Section {
+                    Picker(selection: $jellyfinApp) {
+                        ForEach(JellyfinApp.allCases) { Text($0.name).tag($0) }
+                    } label: {
+                        SettingsRowLabel(icon: "play.tv.fill", tint: .downloadBlue, title: "Watch in Jellyfin with")
+                    }
+                    .accessibilityIdentifier("jellyfin-app")
                     LabeledContent("Server", value: app.serverName)
                     LabeledContent("Version", value: versionText)
                     Button { confirmSignOut = true } label: {

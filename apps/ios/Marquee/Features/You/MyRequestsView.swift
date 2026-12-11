@@ -29,7 +29,7 @@ struct MyRequestsScreen: View {
         }
         .background(.ink)
         .navigationTitle("My requests")
-        .navigationDestination(for: TitleRoute.self) { TitleView(route: $0) }
+        .marqueeDestinations()
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .problemAlert($problem)

@@ -6,9 +6,11 @@ struct TitleView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     @State private var model: TitleModel
-    @State private var showCopies = false
+    @State private var findCopies: FindCopiesTarget?
     @State private var showIssue = false
     @State private var episode: EpisodeTarget?
+    @State private var openSeasons: Set<Int> = []
+    @AppStorage("jellyfinApp") private var jellyfinApp: JellyfinApp = .swiftfin
 
     init(route: TitleRoute) {
         self.route = route
@@ -70,7 +72,7 @@ struct TitleView: View {
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
         }
         .refreshing(every: 10) { await model.load(app) }
-        .sheet(isPresented: $showCopies) { CopiesSheet(model: model) }
+        .sheet(item: $findCopies) { target in FindCopiesSheet(title: model, target: target) }
         .sheet(isPresented: $showIssue) { IssueSheet(model: model) }
         .sheet(item: $episode) { target in EpisodeSheet(model: model, season: target.season, episode: target.episode) }
         .problemAlert(Binding(get: { model.problem }, set: { model.problem = $0 }))
@@ -81,13 +83,13 @@ struct TitleView: View {
     private var kicker: String {
         if let m = model.movie.value {
             if let best = m.files.first { return "In your library · \(best.quality.label)" }
-            return m.monitored ? "Wanted · Marquee is looking" : "Not wanted"
+            return m.monitored ? (m.autoSearch ?? true ? "Wanted · Marquee is looking" : "Wanted · pick a copy") : "Not wanted"
         }
         if let s = model.show.value {
             let regular = s.seasons.filter { $0.season != 0 }
             let have = regular.reduce(0) { $0 + $1.have }
             let total = regular.reduce(0) { $0 + $1.aired }
-            return have > 0 ? "In your library · \(have) of \(total) episodes" : (s.monitored ? "Wanted · Marquee is looking" : "Not wanted")
+            return have > 0 ? "In your library · \(have) of \(total) episodes" : (s.monitored ? (s.autoSearch ?? true ? "Wanted · Marquee is looking" : "Wanted · pick copies") : "Not wanted")
         }
         return ""
     }
@@ -119,12 +121,18 @@ struct TitleView: View {
         if !model.links.isEmpty {
             HStack(spacing: 10) {
                 ForEach(model.links) { link in
-                    Button("Watch in \(link.server)") {
-                        if let url = URL(string: link.url) { openURL(url) }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
+                    Button("Watch in \(link.server)", systemImage: "play.fill") { open(link.targets(jellyfinApp: jellyfinApp)) }
+                        .buttonStyle(PrimaryButtonStyle())
                 }
             }
+        }
+    }
+
+    /// Tries the app first; if it isn't on this iPhone, the next place (in the end, the web page).
+    private func open(_ urls: [URL]) {
+        guard let first = urls.first else { return }
+        openURL(first) { accepted in
+            if !accepted { open(Array(urls.dropFirst())) }
         }
     }
 
@@ -185,103 +193,153 @@ struct TitleView: View {
         }
     }
 
+    private var autoSearch: Bool { model.movie.value?.autoSearch ?? model.show.value?.autoSearch ?? true }
+
     private func adminControls(_ info: TitleInfo) -> some View {
-        PanelCard {
-            Toggle(isOn: Binding(get: { info.wanted }, set: { v in Task { await model.setWanted(app, v) } })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Wanted").font(.subheadline.weight(.semibold)).foregroundStyle(.textPrimary)
-                    Text(info.wanted ? "Marquee looks for it by itself." : "Marquee leaves it alone.").font(.caption).foregroundStyle(.muted)
+        VStack(spacing: 12) {
+            Button("Find copies", systemImage: "magnifyingglass") { findCopies = FindCopiesTarget() }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("find-copies")
+            PanelCard {
+                Toggle(isOn: Binding(get: { info.wanted }, set: { v in Task { await model.setWanted(app, v) } })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Wanted").font(.subheadline.weight(.semibold)).foregroundStyle(.textPrimary)
+                        Text(wantedText(info.wanted)).font(.caption).foregroundStyle(.muted)
+                    }
+                }
+                .tint(.amber)
+                .padding(12)
+                Divider().overlay(Color.line)
+                Menu {
+                    Button("Let the rules choose") { Task { await model.setProfile(app, nil) } }
+                    ForEach(model.profiles) { p in
+                        Button(p.name) { Task { await model.setProfile(app, p.key) } }
+                    }
+                } label: {
+                    HStack {
+                        Text("Quality profile").foregroundStyle(.textPrimary)
+                        Spacer()
+                        Text((model.profiles.first { $0.key == info.profile }?.name ?? info.profile) + (info.profileByHand ? "" : " · by the rules")).font(.footnote).foregroundStyle(.muted)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.dim)
+                    }
+                    .padding(12).frame(minHeight: 50)
                 }
             }
-            .tint(.amber)
-            .padding(12)
-            Divider().overlay(Color.line)
-            Menu {
-                Button("Let the rules choose") { Task { await model.setProfile(app, nil) } }
-                ForEach(model.profiles) { p in
-                    Button(p.name) { Task { await model.setProfile(app, p.key) } }
-                }
-            } label: {
-                HStack {
-                    Text("Quality profile").foregroundStyle(.textPrimary)
-                    Spacer()
-                    Text((model.profiles.first { $0.key == info.profile }?.name ?? info.profile) + (info.profileByHand ? "" : " · by the rules")).font(.footnote).foregroundStyle(.muted)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.dim)
-                }
-                .padding(12).frame(minHeight: 50)
-            }
-            Divider().overlay(Color.line)
-            Button { showCopies = true } label: {
-                HStack {
-                    Text("Copies we found").foregroundStyle(.textPrimary)
-                    Spacer()
-                    Text("Look now ›").font(.footnote).foregroundStyle(.amber)
-                }
-                .padding(12).frame(minHeight: 50)
-            }
-            .accessibilityIdentifier("copies")
         }
+    }
+
+    private func wantedText(_ wanted: Bool) -> String {
+        if !wanted { return "Marquee leaves it alone." }
+        return autoSearch ? "Marquee searches and downloads by itself." : "Waiting for you to pick a copy. Automatic searching is off."
     }
 
     private func seasons(_ show: ShowDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(text: "Seasons")
             ForEach(show.seasons) { season in
-                DisclosureGroup {
-                    VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    seasonHeader(season)
+                    if openSeasons.contains(season.season) {
+                        Divider().overlay(Color.line)
                         ForEach(season.episodes) { ep in
-                            Button {
-                                if isAdmin { episode = EpisodeTarget(season: season.season, episode: ep) }
-                            } label: { episodeRow(ep, show: show) }
-                            .buttonStyle(.plain)
-                            .disabled(!isAdmin)
-                            if ep.id != season.episodes.last?.id { Divider().overlay(Color.line) }
-                        }
-                        if isAdmin {
-                            HStack {
-                                Button("Want every episode") { Task { await model.setSeasonWanted(app, season: season.season, true) } }
-                                Spacer()
-                                Button("Want none") { Task { await model.setSeasonWanted(app, season: season.season, false) } }
-                            }
-                            .font(.footnote.weight(.semibold)).foregroundStyle(.amber).padding(.top, 8)
+                            episodeRow(ep, show: show, season: season.season)
+                            if ep.id != season.episodes.last?.id { Divider().overlay(Color.line).padding(.leading, 46) }
                         }
                     }
-                } label: {
-                    HStack {
-                        Text(season.season == 0 ? "Specials" : "Season \(season.season)").font(.subheadline.weight(.semibold)).foregroundStyle(.textPrimary)
-                        Spacer()
-                        Text("\(season.have) of \(max(season.aired, season.have))").font(.footnote).foregroundStyle(season.have >= season.aired ? Color.readyTeal : Color.muted)
-                    }
-                    .frame(minHeight: 44)
                 }
-                .tint(.soft)
-                .padding(.horizontal, 12)
                 .background(Color.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
 
-    private func episodeRow(_ ep: EpisodeView, show: ShowDetail) -> some View {
-        let (text, tone) = Self.episodeState(ep, showWanted: show.monitored)
-        return HStack(alignment: .top, spacing: 10) {
-            Text("\(ep.episode)").font(.footnote.weight(.semibold)).foregroundStyle(.dim).frame(width: 24, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ep.title ?? "Episode \(ep.episode)").font(.subheadline).foregroundStyle(.textPrimary).lineLimit(2).multilineTextAlignment(.leading)
-                StateLine(text: text, tone: tone)
+    /// The season's row: tap to open its episodes; ⋯ to search it or change which episodes are Wanted.
+    private func seasonHeader(_ season: SeasonView) -> some View {
+        let name = season.season == 0 ? "Specials" : "Season \(season.season)"
+        let open = openSeasons.contains(season.season)
+        let complete = season.aired > 0 && season.have >= season.aired
+        return HStack(spacing: 4) {
+            Button {
+                withAnimation(.snappy) {
+                    if open { openSeasons.remove(season.season) } else { openSeasons.insert(season.season) }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.dim).rotationEffect(.degrees(open ? 90 : 0))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.textPrimary)
+                        Text(season.aired == 0 ? "Not out yet" : "\(season.have) of \(max(season.aired, season.have)) episodes")
+                            .font(.caption).foregroundStyle(complete ? Color.readyTeal : Color.muted)
+                    }
+                    Spacer()
+                }
+                .frame(minHeight: 56)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
-            if isAdmin { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.dim) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(name), \(season.have) of \(season.aired) episodes")
+            .accessibilityHint(open ? "Hides the episodes" : "Shows the episodes")
+            if isAdmin {
+                Menu {
+                    Button("Find copies of \(name.lowercased())", systemImage: "magnifyingglass") { findCopies = FindCopiesTarget(season: season.season) }
+                    Divider()
+                    Button("Want every episode", systemImage: "checkmark.circle") { Task { await model.setSeasonWanted(app, season: season.season, true) } }
+                    Button("Want none", systemImage: "xmark.circle") { Task { await model.setSeasonWanted(app, season: season.season, false) } }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.soft).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("\(name) options")
+                .accessibilityIdentifier("season-\(season.season)-menu")
+            }
         }
-        .padding(.vertical, 8)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 12)
     }
 
-    static func episodeState(_ ep: EpisodeView, showWanted: Bool) -> (String, Tone) {
+    private func episodeRow(_ ep: EpisodeView, show: ShowDetail, season: Int) -> some View {
+        let (text, tone) = Self.episodeState(ep, showWanted: show.monitored, autoSearch: show.autoSearch ?? true)
+        return HStack(alignment: .center, spacing: 10) {
+            Button {
+                if isAdmin { episode = EpisodeTarget(season: season, episode: ep) }
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(ep.episode)").font(.footnote.weight(.semibold)).foregroundStyle(.dim).frame(width: 24, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ep.title ?? "Episode \(ep.episode)").font(.subheadline).foregroundStyle(.textPrimary).lineLimit(2).multilineTextAlignment(.leading)
+                        StateLine(text: text, tone: tone)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isAdmin)
+            .accessibilityElement(children: .combine)
+            if isAdmin && ep.aired {
+                Button {
+                    findCopies = FindCopiesTarget(season: season, episode: ep.episode)
+                } label: {
+                    Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold)).foregroundStyle(.amber).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Find copies of episode \(ep.episode)")
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 4)
+        .contextMenu {
+            if isAdmin {
+                if ep.aired { Button("Find copies", systemImage: "magnifyingglass") { findCopies = FindCopiesTarget(season: season, episode: ep.episode) } }
+                Button(ep.wanted ? "Don't want" : "Want", systemImage: ep.wanted ? "xmark.circle" : "checkmark.circle") {
+                    Task { await model.setEpisodeWanted(app, season: season, episode: ep.episode, !ep.wanted) }
+                }
+            }
+        }
+    }
+
+    static func episodeState(_ ep: EpisodeView, showWanted: Bool, autoSearch: Bool = true) -> (String, Tone) {
         if let f = ep.file { return ("Have it · \(f.quality.label)", .ready) }
         if !ep.aired { return ("Not out yet" + (ep.airDate.map { " · \($0)" } ?? ""), .neutral) }
-        if showWanted && ep.wanted { return ("Missing · Marquee is looking", .needsYou) }
+        if showWanted && ep.wanted { return (autoSearch ? "Missing · Marquee is looking" : "Missing · Wanted", .needsYou) }
         return ("Not wanted", .neutral)
     }
 
@@ -328,7 +386,7 @@ struct TitleView: View {
 
     private var moreMenu: some View {
         Menu {
-            if isAdmin { Button("Look for copies again", systemImage: "magnifyingglass") { showCopies = true } }
+            if isAdmin { Button("Find copies", systemImage: "magnifyingglass") { findCopies = FindCopiesTarget() } }
             Button("Open in the web app", systemImage: "safari") {
                 Task {
                     let base = await app.client.activeAddress

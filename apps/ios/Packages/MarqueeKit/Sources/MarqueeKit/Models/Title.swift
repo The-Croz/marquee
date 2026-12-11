@@ -20,6 +20,8 @@ public struct MovieDetail: Codable, Hashable, Sendable, Identifiable {
     public var profileByHand: Bool
     public var addedAt: Int64
     public var files: [MediaFileView]
+    /// Automatic searching is on for movies: Wanted means Marquee downloads by itself. Older servers leave it out.
+    public var autoSearch: Bool?
 }
 
 public struct EpisodeView: Codable, Hashable, Sendable, Identifiable {
@@ -64,6 +66,8 @@ public struct ShowDetail: Codable, Hashable, Sendable, Identifiable {
     public var addedAt: Int64
     public var sizeBytes: Double
     public var seasons: [SeasonView]
+    /// Automatic searching is on for TV: Wanted episodes download by themselves. Older servers leave it out.
+    public var autoSearch: Bool?
 }
 
 public struct EpisodeDetailView: Codable, Hashable, Sendable {
@@ -101,7 +105,7 @@ public struct EpisodeDetailView: Codable, Hashable, Sendable {
     public var downloaderNote: String?
 }
 
-// MARK: Copies we found
+// MARK: Find copies
 
 public struct CopyRule: Codable, Hashable, Sendable {
     public var trashId: String
@@ -127,12 +131,30 @@ public struct CopyView: Codable, Hashable, Sendable, Identifiable {
         public var name: String
     }
 
+    /// What the release's name says, for badges and the details screen.
+    public struct Details: Codable, Hashable, Sendable {
+        public var resolution: Int?
+        public var hdr: [String]
+        public var codec: String?
+        public var audio: String?
+        public var atmos: Bool
+        public var service: String?
+        public var group: String?
+        public var editions: [String]
+        public var repack: Bool
+    }
+
     public var id: String?
     public var vsYours: VsYours?
     public var title: String
     public var sizeBytes: Double?
     public var seeders: Int?
     public var leechers: Int?
+    /// Milliseconds since 1970, when the site says.
+    public var publishedAt: Double?
+    /// The release's own page on the site.
+    public var infoUrl: String?
+    public var details: Details?
     public var sources: [SourceRef]
     public var quality: String
     public var qualityLabel: String
@@ -156,10 +178,24 @@ public struct CopiesResult: Codable, Hashable, Sendable {
         public var name: String
     }
 
+    /// How each Source answered.
+    public struct SourceOutcome: Codable, Hashable, Sendable, Identifiable {
+        public var sourceId: Int
+        public var name: String
+        /// "searched", "failed" or "skipped".
+        public var status: String
+        public var results: Int
+        public var ms: Double
+        public var message: String?
+        public var id: Int { sourceId }
+    }
+
     public var searchId: String
     public var yours: Yours?
     public var profile: Profile
     public var copies: [CopyView]
+    public var sources: [SourceOutcome]?
+    public var ms: Double?
 }
 
 public struct SendResult: Codable, Hashable, Sendable {
