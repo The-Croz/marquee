@@ -72,14 +72,22 @@ export async function findOnServer(db: Db, server: ServerKind, client: MediaServ
 }
 
 /** "Watch in Plex" and "Watch in Jellyfin" for a library title: only servers that have it. Never throws. */
-export async function watchLinks(deps: { db: Db; clients: ServerClients }, kind: Kind, id: number): Promise<WatchLink[]> {
+export async function watchLinks(deps: { db: Db; clients: ServerClients }, kind: Kind, id: number, viewer?: { jellyfinId: string | null }): Promise<WatchLink[]> {
   const out: WatchLink[] = [];
   for (const server of ['plex', 'jellyfin'] as const) {
     const client = api(deps.db, deps.clients, server);
     if (!client?.webLink) continue;
     try {
       const found = await findOnServer(deps.db, server, client, kind, id);
-      if (found) out.push({ server: LABEL[server], url: await client.webLink(found.ref, readMediaServer(deps.db, server).publicUrl) });
+      if (!found) continue;
+      const url = await client.webLink(found.ref, readMediaServer(deps.db, server).publicUrl);
+      const serverId = (await client.serverId?.().catch(() => null)) ?? null;
+      out.push({
+        server: LABEL[server],
+        url,
+        appUrl: server === 'plex' && serverId ? `plex://preplay/?metadataKey=${encodeURIComponent(`/library/metadata/${found.ref}`)}&server=${encodeURIComponent(serverId)}` : null,
+        jellyfin: server === 'jellyfin' && serverId ? { serverId, itemId: found.ref, userId: viewer?.jellyfinId ?? null } : null,
+      });
     } catch (err) {
       console.warn(`[watch links] ${LABEL[server]}: ${(err as Error).message}`);
     }

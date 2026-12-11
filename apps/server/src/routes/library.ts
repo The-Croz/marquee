@@ -330,7 +330,7 @@ movieRoutes.get('/:id{[0-9]+}/watch', async (c) => {
   const { db, clients } = c.get('deps');
   const m = db.select({ id: movies.id, certification: movies.certification }).from(movies).where(eq(movies.id, Number(c.req.param('id')))).get();
   if (!m || (isKid(user) && !KID_MOVIE_RATINGS.includes(m.certification ?? ''))) throw new HttpError(404, 'not_found', 'No such movie.');
-  return c.json<{ links: WatchLink[] }>({ links: await watchLinks({ db, clients }, 'movie', m.id) });
+  return c.json<{ links: WatchLink[] }>({ links: await watchLinks({ db, clients }, 'movie', m.id, user) });
 });
 
 // ---------------- Shows ----------------
@@ -416,7 +416,7 @@ showRoutes.get('/:id{[0-9]+}/watch', async (c) => {
   const { db, clients } = c.get('deps');
   const s = db.select({ id: series.id, certification: series.certification }).from(series).where(eq(series.id, Number(c.req.param('id')))).get();
   if (!s || (isKid(user) && !KID_TV_RATINGS.includes(s.certification ?? ''))) throw new HttpError(404, 'not_found', 'No such show.');
-  return c.json<{ links: WatchLink[] }>({ links: await watchLinks({ db, clients }, 'tv', s.id) });
+  return c.json<{ links: WatchLink[] }>({ links: await watchLinks({ db, clients }, 'tv', s.id, user) });
 });
 
 showRoutes.get('/:id{[0-9]+}', (c) => {

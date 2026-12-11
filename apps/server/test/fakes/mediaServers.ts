@@ -131,6 +131,10 @@ export class FakeMediaServer {
           ? `https://app.plex.tv/desktop/#!/server/fake-machine/details?key=${encodeURIComponent(`/library/metadata/${ref}`)}`
           : `${publicUrl ?? 'http://jf:8096'}/web/#/details?id=${ref}&serverId=fake-server`;
       },
+      serverId: async () => {
+        gate();
+        return this.name === 'Plex' ? 'fake-machine' : 'fake-server';
+      },
       ...(this.name === 'Plex'
         ? {
             setLabels: async (item: ServerTitle, _kind: 'movie' | 'tv', labels: string[]) => {

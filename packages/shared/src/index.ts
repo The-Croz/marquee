@@ -249,7 +249,12 @@ export interface PlexLabelSettings {
 /** "Watch in Plex": where a library title opens in a media server's own app. */
 export interface WatchLink {
   server: 'Plex' | 'Jellyfin';
+  /** Opens the title in the server's web app. */
   url: string;
+  /** Plex: opens the title in the Plex iPhone app (plex://preplay). */
+  appUrl: string | null;
+  /** Jellyfin: what an iPhone app such as Swiftfin needs to open the title. `userId` is the viewer's linked Jellyfin user, if any. */
+  jellyfin: { serverId: string; itemId: string; userId: string | null } | null;
 }
 
 export interface MediaLibraryView {
