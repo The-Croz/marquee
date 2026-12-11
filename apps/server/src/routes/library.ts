@@ -18,6 +18,8 @@ import { episodes, mediaFiles, movies, scanItems, series, type MediaFile, type U
 import { setEpisodeWanted, setMoviesWanted, setSeasonWanted, setShowsWanted } from '../library/wanted.js';
 import { readServices } from '../library/services.js';
 import { watchLinks } from '../library/onServers.js';
+import { lookingForWanted } from '../downloads/wanted.js';
+import { lookingForWantedTv } from '../downloads/wantedTv.js';
 import type { ScanSources } from '../library/scanner.js';
 import { HttpError, requireAdmin, requireUser, type Ctx, type Deps, type Env } from '../http.js';
 import { ProfileService } from '../releases/profiles.js';
@@ -302,6 +304,7 @@ movieRoutes.get('/:id{[0-9]+}', (c) => {
   if (!m || (isKid(user) && !KID_MOVIE_RATINGS.includes(m.certification ?? ''))) throw new HttpError(404, 'not_found', 'No such movie.');
   const files = db.select().from(mediaFiles).where(eq(mediaFiles.movieId, m.id)).orderBy(desc(mediaFiles.size)).all();
   const detail: MovieDetail = {
+    autoSearch: lookingForWanted(db),
     id: m.id,
     tmdbId: m.tmdbId,
     imdbId: m.imdbId,
@@ -441,6 +444,7 @@ showRoutes.get('/:id{[0-9]+}', (c) => {
     seasons.set(e.season, sv);
   }
   const detail: ShowDetail = {
+    autoSearch: lookingForWantedTv(db),
     id: s.id,
     tmdbId: s.tmdbId,
     tvdbId: s.tvdbId,

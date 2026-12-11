@@ -553,6 +553,8 @@ export interface MediaFileView {
 
 export interface MovieDetail {
   id: number;
+  /** Automatic searching is on for this kind: Wanted means Marquee searches and downloads by itself. Off, you pick copies. */
+  autoSearch: boolean;
   tmdbId: number;
   imdbId: string | null;
   title: string;
@@ -627,6 +629,8 @@ export interface SeasonView {
 
 export interface ShowDetail {
   id: number;
+  /** Automatic searching is on for this kind: Wanted means Marquee searches and downloads by itself. Off, you pick copies. */
+  autoSearch: boolean;
   tmdbId: number;
   tvdbId: number | null;
   title: string;
@@ -1152,6 +1156,8 @@ export interface AutomationView {
   /** Copies Marquee may send by itself in 24 hours (0 = no limit), and how many it has sent in the last 24 hours. */
   dailyLimit: number;
   sentToday: number;
+  /** Approved requests search and download a copy at once; off, they wait for an admin to pick one. */
+  requestsGrab: boolean;
 }
 
 export interface AutomationKind {
@@ -1359,6 +1365,44 @@ export interface CastMember {
   name: string;
   character: string | null;
   profilePath: string | null;
+}
+
+/** A person in search: an actor, director, writer or producer. */
+export interface PersonHit {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  /** "Acting", "Directing", "Production"… */
+  department: string | null;
+  /** A few titles they're known for. */
+  knownFor: string[];
+}
+
+/** A studio (makes movies and shows) or a network (airs shows) in search. */
+export interface StudioHit {
+  kind: 'company' | 'network';
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+
+/** `/api/discover/find`: people, studios and networks, and genres for a search. Titles come from the title search. */
+export interface FindResult {
+  people: PersonHit[];
+  studios: StudioHit[];
+  genres: string[];
+}
+
+/** `/api/discover/browse`: what a studio, network or genre has, most popular first. */
+export interface BrowsePage {
+  by: 'genre' | 'company' | 'network';
+  value: string;
+  heading: string;
+  logoPath: string | null;
+  type: 'all' | 'movie' | 'series';
+  cards: DiscoverCard[];
+  page: number;
+  more: boolean;
 }
 
 /** An actor or director on TMDB and what they've been in. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiscoverPage, DiscoverTitle, NotificationInboxItem, RequestView, ServiceTop } from '@marquee/shared';
+import type { AutomationView, DiscoverPage, DiscoverTitle, NotificationInboxItem, RequestView, ServiceTop } from '@marquee/shared';
 import { schema } from '../src/db/index.js';
 import { FakeQbit, fakeFetchTorrent } from './fakes/qbittorrent.js';
 import { FakeSites, release } from './fakes/sources.js';
@@ -55,6 +55,17 @@ describe('Requests', () => {
     const movie = t.db.select().from(schema.movies).all()[0]!;
     expect(movie.monitored).toBe(true);
     expect(t.db.select().from(schema.downloads).all().map((d) => d.title)).toEqual([DUNE]);
+  });
+
+  it('with “Download requests by themselves” off, an approved request waits for an admin to pick a copy', async () => {
+    const t = await setup();
+    expect(((await call(t.app, 'GET', '/api/automation', undefined, t.admin)).body as AutomationView).requestsGrab).toBe(true);
+    const off = await call(t.app, 'PUT', '/api/automation', { requestsGrab: false }, t.admin);
+    expect((off.body as AutomationView).requestsGrab).toBe(false);
+    const r = (await t.ask(t.admin, { kind: 'movie', tmdbId: 693134 })).body as RequestView;
+    expect(r).toMatchObject({ state: 'looking', stateText: 'Approved. Waiting for an admin to pick a copy.' });
+    expect(t.db.select().from(schema.downloads).all()).toEqual([]);
+    expect(t.db.select().from(schema.movies).all()[0]!.monitored).toBe(true);
   });
 
   it('a slow first search answers “searching” at once, then moves on by itself', async () => {

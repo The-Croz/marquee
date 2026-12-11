@@ -1,0 +1,60 @@
+{
+  "people": [
+    {
+      "id": 501,
+      "name": "A. Actor",
+      "profilePath": "/actor.jpg",
+      "department": "Acting",
+      "knownFor": [
+        "Dune: Part Two",
+        "Severance"
+      ]
+    }
+  ],
+  "studios": [
+    {
+      "kind": "network",
+      "id": 3186,
+      "name": "Max",
+      "logoPath": null
+    },
+    {
+      "kind": "network",
+      "id": 2552,
+      "name": "Apple TV+",
+      "logoPath": null
+    },
+    {
+      "kind": "network",
+      "id": 4330,
+      "name": "Paramount+",
+      "logoPath": null
+    },
+    {
+      "kind": "network",
+      "id": 3353,
+      "name": "Peacock",
+      "logoPath": null
+    },
+    {
+      "kind": "network",
+      "id": 174,
+      "name": "AMC",
+      "logoPath": null
+    },
+    {
+      "kind": "network",
+      "id": 318,
+      "name": "Starz",
+      "logoPath": null
+    }
+  ],
+  "genres": [
+    "Action",
+    "Action & Adventure",
+    "Adventure",
+    "Animation",
+    "Documentary",
+    "Drama"
+  ]
+}

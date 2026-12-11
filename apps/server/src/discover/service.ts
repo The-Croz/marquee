@@ -1,9 +1,9 @@
 import { and, desc, eq, or } from 'drizzle-orm';
-import type { CardState, DiscoverCard, DiscoverPage, DiscoverPrefs, DiscoverRow, DiscoverTitle, PersonDetail, SeasonPreview, ServiceTop, TitleRatings } from '@marquee/shared';
+import type { BrowsePage, CardState, FindResult, StudioHit, DiscoverCard, DiscoverPage, DiscoverPrefs, DiscoverRow, DiscoverTitle, PersonDetail, SeasonPreview, ServiceTop, TitleRatings } from '@marquee/shared';
 import type { Db } from '../db/index.js';
 import { movies, requests, series, userPrefs, type User } from '../db/schema.js';
 import { HttpError } from '../http.js';
-import { GENRES, SERVICES, TmdbError, type TmdbApi, type TmdbCard } from '../library/tmdb.js';
+import { GENRES, NETWORKS, SERVICES, TmdbError, type TmdbApi, type TmdbCard, type TmdbDiscoverQuery } from '../library/tmdb.js';
 import { prettyDate, requestView, showCoverage, titleStates } from '../requests/service.js';
 import { isKidSafe } from './kids.js';
 import { movieHomeDate, movieStage } from '../library/availability.js';
@@ -556,4 +556,88 @@ export async function discoverSearch(deps: DiscoverDeps, user: User, q: string, 
   }
   // Search results have no release date beyond the year, so no New / Coming badge.
   return cards.map((c) => ({ ...toCard(c, states.get(`${c.kind}${c.tmdbId}`) ?? { state: 'none', libraryId: null }, today), badge: null }));
+}
+
+// ---------------- Search by person, studio, network or genre ----------------
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9+]/g, '');
+
+/** People, studios and networks, and genres for a search. Titles come from the title search. */
+export async function discoverFind(deps: DiscoverDeps, q: string, mode: 'all' | 'people' | 'studios' | 'genres'): Promise<FindResult> {
+  const { tmdb } = deps;
+  const query = q.trim();
+  const allGenres = [...new Set([...GENRES.movie, ...GENRES.series].map((g) => g.name))].sort();
+  const genres = mode === 'genres' || mode === 'all' ? allGenres.filter((g) => !query || norm(g).includes(norm(query))) : [];
+  if (!query) return { people: [], studios: [], genres: mode === 'genres' ? allGenres : [] };
+  const [people, companies] = await Promise.all([
+    mode === 'all' || mode === 'people' ? soft(tmdb.searchPeople(query), []) : Promise.resolve([]),
+    mode === 'all' || mode === 'studios' ? soft(tmdb.searchCompanies(query), []) : Promise.resolve([]),
+  ]);
+  const networks: StudioHit[] = mode === 'all' || mode === 'studios' ? NETWORKS.filter((n) => norm(n.name).includes(norm(query))).map((n) => ({ kind: 'network', id: n.id, name: n.name, logoPath: null })) : [];
+  // A studio with a logo is almost always the real one; TMDB lists many look-alikes without.
+  const studios: StudioHit[] = companies
+    .filter((c) => !networks.some((n) => norm(n.name) === norm(c.name)))
+    .sort((a, b) => Number(!!b.logoPath) - Number(!!a.logoPath))
+    .map((c) => ({ kind: 'company', id: c.id, name: c.name, logoPath: c.logoPath }));
+  const limit = mode === 'all' ? 6 : 30;
+  return {
+    people: people
+      .sort((a, b) => b.popularity - a.popularity)
+      .slice(0, limit)
+      .map((p) => ({ id: p.id, name: p.name, profilePath: p.profilePath, department: p.department, knownFor: p.knownFor })),
+    studios: [...networks, ...studios].slice(0, limit),
+    genres: mode === 'all' ? genres.slice(0, 6) : genres,
+  };
+}
+
+/** What a studio, network or genre has, most popular first. Kids see only kid-safe titles. */
+export async function discoverBrowse(
+  deps: DiscoverDeps,
+  user: User,
+  opts: { by: 'genre' | 'company' | 'network'; value: string; type: 'all' | 'movie' | 'series'; page: number },
+): Promise<BrowsePage> {
+  const { db, tmdb, now } = deps;
+  let heading = opts.value;
+  let logoPath: string | null = null;
+  const kinds = (opts.by === 'network' ? ['series'] : opts.type === 'all' ? ['movie', 'series'] : [opts.type]) as ('movie' | 'series')[];
+  const query = (k: 'movie' | 'series'): TmdbDiscoverQuery | null => {
+    if (opts.by === 'genre') {
+      const g = GENRES[k].find((x) => x.name === opts.value);
+      return g ? { genre: g.id, page: opts.page } : null;
+    }
+    const id = Number(opts.value);
+    return opts.by === 'company' ? { company: id, page: opts.page } : { network: id, page: opts.page };
+  };
+  if (opts.by === 'genre') {
+    if (!kinds.some((k) => query(k))) throw new HttpError(404, 'not_found', 'There’s no genre by that name.');
+  } else {
+    if (!/^\d+$/.test(opts.value)) throw new HttpError(400, 'invalid_input', 'That isn’t a studio or network.');
+    try {
+      const s = await tmdb.studio(opts.by, Number(opts.value));
+      heading = s.name;
+      logoPath = s.logoPath;
+    } catch (err) {
+      if (err instanceof TmdbError && err.status === 404) throw new HttpError(404, 'not_found', 'TMDB doesn’t know that studio or network.');
+      throw new HttpError(502, 'tmdb_failed', 'TMDB didn’t answer. Try again in a moment.');
+    }
+  }
+  const lists = await Promise.all(kinds.map(async (k) => (query(k) ? soft(tmdb.discover(k, query(k)!), []) : [])));
+  const merged = lists.flat().filter((c) => !!c.posterPath).sort((a, b) => b.popularity - a.popularity);
+  const safe = await forUser(deps, user, merged);
+  const today = iso(now());
+  const states = new Map<string, { state: CardState; libraryId: number | null }>();
+  for (const k of ['movie', 'series'] as const) {
+    for (const [id, st] of titleStates(db, k, safe.filter((c) => c.kind === k).map((c) => c.tmdbId), user.id, now())) states.set(`${k}${id}`, st);
+  }
+  return {
+    by: opts.by,
+    value: opts.value,
+    heading,
+    logoPath,
+    type: opts.by === 'network' ? 'series' : opts.type,
+    cards: safe.map((c) => toCard(c, states.get(`${c.kind}${c.tmdbId}`) ?? { state: 'none', libraryId: null }, today)),
+    page: opts.page,
+    // TMDB pages hold 20.
+    more: lists.some((l) => l.length >= 20),
+  };
 }
