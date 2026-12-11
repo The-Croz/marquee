@@ -49,6 +49,9 @@ final class FindCopiesModel {
     private(set) var result: CopiesResult?
     private(set) var searching = false
     private(set) var startedAt = Date()
+    /// Sources still being asked while a search runs.
+    private(set) var pending: [String] = []
+    private var finished = false
     var problem: String?
     var sending: String?
     var sent: [String: String] = [:]
@@ -62,22 +65,46 @@ final class FindCopiesModel {
     struct SearchBody: Encodable { var season: Int; var episode: Int? }
     struct SendBody: Encodable { var searchId: String; var copyId: String; var anyway: Bool? }
 
+    /// Searches every Source, showing copies as each one answers (a live search).
     func search(_ app: AppModel, title: TitleModel) async {
         searching = true
         startedAt = Date()
         problem = nil
-        defer { searching = false }
+        pending = []
+        result = nil
+        sent = [:]
+        finished = false
+        let path = "\(title.base)/search/live"
+        let onEvent: @Sendable (SSEParser.Event) -> Void = { [weak self] event in
+            guard let data = event.data.data(using: .utf8) else { return }
+            if event.name == "progress", let step = try? JSONDecoder().decode(LiveSearchStep.self, from: data) {
+                Task { @MainActor in self?.apply(step) }
+            } else if event.name == "problem", let p = try? JSONDecoder().decode(Problem.self, from: data) {
+                Task { @MainActor in self?.problem = p.message }
+            }
+        }
         do {
-            let path = "\(title.base)/search"
-            result = title.route.kind == .movie
-                ? try await app.client.send("POST", path, body: EmptyBody())
-                : try await app.client.send("POST", path, body: SearchBody(season: season, episode: episode))
-            sent = [:]
+            if title.route.kind == .movie {
+                try await app.client.postStream(path, body: EmptyBody(), onEvent: onEvent)
+            } else {
+                try await app.client.postStream(path, body: SearchBody(season: season, episode: episode), onEvent: onEvent)
+            }
         } catch {
             if case .signedOut = error { app.handle(error); return }
             if case .cancelled = error { return }
             problem = error.fullText
         }
+        // Queued after the steps above, so a stream that dropped early still stops the spinner.
+        Task { @MainActor in if !self.finished { self.searching = false; self.pending = [] } }
+    }
+
+    private struct Problem: Decodable { var message: String }
+
+    private func apply(_ step: LiveSearchStep) {
+        result = step.result
+        pending = step.pending
+        searching = !step.done
+        if step.done { finished = true }
     }
 
     /// Straight to the downloader when Marquee would pick it; otherwise asks first.
@@ -216,10 +243,11 @@ struct FindCopiesSheet: View {
             TimelineView(.periodic(from: model.startedAt, by: 1)) { ctx in
                 HStack(spacing: 10) {
                     ProgressView().tint(.amber)
-                    Text("Searching your Sources… \(Int(ctx.date.timeIntervalSince(model.startedAt))) s").font(.subheadline).foregroundStyle(.soft)
+                    Text("Searching… \(Int(ctx.date.timeIntervalSince(model.startedAt))) s").font(.subheadline).foregroundStyle(.soft)
                 }
             }
-            Text("Slow sites can take up to a minute.").font(.caption).foregroundStyle(.dim)
+            Text(model.pending.isEmpty ? "Copies show up as each site answers." : "Still asking \(model.pending.joined(separator: ", ")).")
+                .font(.caption).foregroundStyle(.dim)
             if model.result == nil { ForEach(0..<3, id: \.self) { _ in Skeleton(height: 84) } }
         }
         .accessibilityElement(children: .combine)
@@ -230,7 +258,8 @@ struct FindCopiesSheet: View {
     @ViewBuilder private func results(_ r: CopiesResult) -> some View {
         let accepted = r.copies.filter(\.accepted)
         let shown = sort.apply(every ? r.copies : accepted)
-        let down = sort.apply(r.copies.filter { !$0.accepted })
+        let packs = sort.apply(r.copies.filter { $0.coversEpisode == true })
+        let down = sort.apply(r.copies.filter { !$0.accepted && $0.coversEpisode != true })
         let bestId = accepted.first?.id
 
         sourcesSummary(r, accepted: accepted.count)
@@ -251,6 +280,10 @@ struct FindCopiesSheet: View {
                 StateLine(text: "None of these suit \(r.profile.name). Turned-down copies are below, each with why.", tone: .needsYou)
             }
             ForEach(shown, id: \.self) { c in row(c, best: c.id == bestId) }
+            if !every && !packs.isEmpty {
+                Text("Whole seasons with this episode · \(packs.count)").font(.caption.weight(.semibold)).foregroundStyle(.dim).textCase(.uppercase).padding(.top, 8)
+                ForEach(packs, id: \.self) { c in row(c, best: false) }
+            }
             if !every && !down.isEmpty {
                 Text("Turned down · \(down.count)").font(.caption.weight(.semibold)).foregroundStyle(.dim).textCase(.uppercase).padding(.top, 8)
                 ForEach(down, id: \.self) { c in row(c, best: false) }
@@ -294,20 +327,24 @@ struct FindCopiesSheet: View {
                 HStack(alignment: .top) {
                     Badges(copy: c, best: best)
                     Spacer(minLength: 8)
-                    Text(points(c.score)).font(.headline.monospacedDigit()).foregroundStyle(best ? Color.amber : c.accepted ? Color.textPrimary : Color.dim)
+                    Standing(copy: c, best: best)
                 }
                 Text(c.title).font(.caption.monospaced()).foregroundStyle(c.accepted ? Color.soft : Color.muted).lineLimit(3).multilineTextAlignment(.leading)
                 Text(CopyFacts.line(c)).font(.caption).foregroundStyle(.muted)
-                if !c.accepted, let why = c.rejections.first { StateLine(text: why.message, tone: .needsYou) }
+                if c.coversEpisode == true {
+                    StateLine(text: "Has this episode. Brings the whole season.", tone: .neutral)
+                } else if !c.accepted, let why = c.rejections.first {
+                    StateLine(text: why.message, tone: .needsYou)
+                }
                 if let v = c.vsYours { StateLine(text: v.message, tone: v.better ? .ready : .neutral) }
                 if let id = c.id, let message = model.sent[id] {
                     StateLine(text: message, tone: .ready)
                 } else {
                     HStack {
                         Button {
-                            Task { await model.download(c, app: app, title: title) }
+                            Task { await model.download(c, app: app, title: title, anyway: c.coversEpisode == true) }
                         } label: {
-                            if model.sending == c.id { ProgressView().tint(best ? .amberInk : .amber) } else { Text("Download") }
+                            if model.sending == c.id { ProgressView().tint(best ? .amberInk : .amber) } else { Text(c.coversEpisode == true ? "Download season" : "Download") }
                         }
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(best ? Color.amberInk : Color.textPrimary)
@@ -327,6 +364,24 @@ struct FindCopiesSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Where a copy stands, in plain words: "#1 · Top quality", not raw points.
+struct Standing: View {
+    let copy: CopyView
+    var best = false
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            if copy.accepted, let rank = copy.rank {
+                Text("#\(rank)").font(.headline.monospacedDigit()).foregroundStyle(best ? Color.amber : Color.textPrimary)
+                Text(copy.grade == "top" ? "Top quality" : "Lower quality").font(.caption2).foregroundStyle(.muted)
+            } else {
+                Text(copy.coversEpisode == true ? "Whole season" : "Turned down").font(.caption.weight(.semibold)).foregroundStyle(.dim)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -472,9 +527,9 @@ struct ReleaseDetailView: View {
                     StateLine(text: message, tone: .ready).frame(maxWidth: .infinity, minHeight: 50)
                 } else {
                     Button {
-                        Task { await model.download(copy, app: app, title: title) }
+                        Task { await model.download(copy, app: app, title: title, anyway: copy.coversEpisode == true) }
                     } label: {
-                        if model.sending == copy.id { ProgressView().tint(.amberInk) } else { Text("Download this copy") }
+                        if model.sending == copy.id { ProgressView().tint(.amberInk) } else { Text(copy.coversEpisode == true ? "Download the whole season" : "Download this copy") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.sending != nil || copy.id == nil)

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { CopiesResult, CopyView, ProfileKind, ProfilesView, SendResult } from '@marquee/shared';
-import { ApiFailure, api, queryClient } from '../api';
+import type { CopiesResult, CopyView, LiveSearchStep, ProfileKind, ProfilesView, SendResult } from '@marquee/shared';
+import { ApiFailure, api, apiStream, queryClient } from '../api';
 import { formatBytes } from './Poster';
 import { Button, Card, Notice, cx } from './ui';
 
@@ -10,6 +10,58 @@ import { Button, Card, Notice, cx } from './ui';
  * Marquee would pick and why, and sends one to qBittorrent with
  * "Download this". Admin only.
  */
+
+/**
+ * A search that fills in as each Source answers. `data` is the copies so far
+ * (each step can send a copy), `pending` the Sources still being asked.
+ */
+function useLiveSearch(path: string, body: object) {
+  const [state, setState] = useState<{ data?: CopiesResult; pending: string[]; isPending: boolean; error: unknown }>({ pending: [], isPending: false, error: null });
+  const latest = useRef(body);
+  latest.current = body;
+  const ctrl = useRef<AbortController | null>(null);
+  useEffect(() => () => ctrl.current?.abort(), []);
+  const mutate = useCallback(() => {
+    ctrl.current?.abort();
+    const c = new AbortController();
+    ctrl.current = c;
+    setState({ pending: [], isPending: true, error: null });
+    apiStream(
+      `${path}/live`,
+      latest.current,
+      (name, data) => {
+        if (c.signal.aborted) return;
+        if (name === 'progress') {
+          const step = data as LiveSearchStep;
+          setState({ data: step.result, pending: step.pending, isPending: !step.done, error: null });
+        } else if (name === 'problem') {
+          setState((s) => ({ ...s, isPending: false, error: new ApiFailure(502, 'search_failed', (data as { message: string }).message) }));
+        }
+      },
+      c.signal,
+    )
+      .catch((e: unknown) => {
+        if (!c.signal.aborted) setState((s) => ({ ...s, isPending: false, error: e }));
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setState((s) => ({ ...s, isPending: false, pending: [] }));
+      });
+  }, [path]);
+  return { ...state, mutate };
+}
+
+/** A copy's place, in plain words, where raw points used to be. */
+function Standing({ c, best }: { c: CopyView; best: boolean }) {
+  if (!c.accepted || c.rank === null) {
+    return <div className="text-sm font-semibold text-muted">{c.coversEpisode ? 'Whole season' : 'Turned down'}</div>;
+  }
+  return (
+    <>
+      <div className={cx('font-bold tabular-nums', best ? 'text-xl text-amber sm:text-title' : 'text-lg sm:text-xl')}>#{c.rank}</div>
+      <div className="text-xs text-muted">{c.grade === 'top' ? 'Top quality' : 'Lower quality'}</div>
+    </>
+  );
+}
 
 /** The profile picker's "let the rules pick" choice. */
 const RULES = '__rules';
@@ -90,7 +142,9 @@ function Details({ c }: { c: CopyView }) {
 function Why({ c, profile }: { c: CopyView; profile: string }) {
   return (
     <div className="flex flex-col gap-2 border-t border-line-strong pt-3">
-      <div className="text-label font-semibold text-soft">Why it ranks here</div>
+      <div className="text-label font-semibold text-soft">
+        Why it ranks here <span className="font-normal text-muted">· {points(c.score)} points in all</span>
+      </div>
       {c.rules.length === 0 && <p className="m-0 text-sm text-muted">No rules in {profile} match this copy, so it scores 0 points.</p>}
       <ul className="m-0 grid list-none grid-cols-[80px_minmax(0,1fr)] gap-x-3 gap-y-1.5 p-0 text-sm">
         {c.rules.map((r) => (
@@ -116,13 +170,13 @@ function Why({ c, profile }: { c: CopyView; profile: string }) {
 type Sending = { step: 'idle' } | { step: 'busy' } | { step: 'confirm'; message: string } | { step: 'sent'; message: string } | { step: 'error'; message: string };
 
 /** "Download this", with a "Download anyway?" check when Marquee wouldn't pick it or it isn't better than your file. */
-function SendButton({ c, searchId, best }: { c: CopyView; searchId: string; best: boolean }) {
+function SendButton({ c, searchId, best, label = 'Download this', anyway: askedAlready = false }: { c: CopyView; searchId: string; best: boolean; label?: string; anyway?: boolean }) {
   const [s, setS] = useState<Sending>({ step: 'idle' });
   if (!c.id) return null;
   async function send(anyway: boolean) {
     setS({ step: 'busy' });
     try {
-      const res = await api<SendResult>('/downloads', { body: { searchId, copyId: c.id, ...(anyway ? { anyway } : {}) } });
+      const res = await api<SendResult>('/downloads', { body: { searchId, copyId: c.id, ...(anyway || askedAlready ? { anyway: true } : {}) } });
       setS({ step: 'sent', message: res.message });
       await queryClient.invalidateQueries({ queryKey: ['downloads'] });
     } catch (e) {
@@ -153,7 +207,7 @@ function SendButton({ c, searchId, best }: { c: CopyView; searchId: string; best
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant={best ? 'primary' : 'ghost'} className={best ? undefined : 'h-11 px-3.5 text-sm'} disabled={s.step === 'busy'} onClick={() => send(false)}>
-        {s.step === 'busy' ? 'Sending…' : 'Download this'}
+        {s.step === 'busy' ? 'Sending…' : label}
       </Button>
       {s.step === 'error' && (
         <span role="status" className="text-sm text-warn">
@@ -193,18 +247,18 @@ function CopyRow({ c, best, profile, searchId }: { c: CopyView; best: boolean; p
             {[c.sizeBytes !== null ? formatBytes(c.sizeBytes) : 'Size unknown', sharing(c), c.sources.map((s) => s.name).join(' and ')].join(' · ')}
           </div>
           {!c.accepted &&
+            !c.coversEpisode &&
             c.rejections.map((r) => (
               <div key={r.code + r.message} className="text-sm text-warn">
                 {r.message}
               </div>
             ))}
           {c.vsYours && <div className={cx('text-sm', c.vsYours.better ? 'text-teal-hi' : 'text-muted')}>{c.vsYours.message}</div>}
-          <SendButton c={c} searchId={searchId} best={best} />
+          {c.coversEpisode ? <SendButton c={c} searchId={searchId} best={false} label="Download the whole season" anyway /> : <SendButton c={c} searchId={searchId} best={best} />}
         </div>
         {/* On phones the points sit on their own line above the copy, so the name gets the full width. */}
         <div className="flex flex-none flex-col items-end max-sm:order-first max-sm:w-full max-sm:flex-row max-sm:items-baseline max-sm:gap-1.5">
-          <div className={cx('font-bold', best ? 'text-xl text-amber sm:text-title' : 'text-lg sm:text-xl', !c.accepted && 'text-muted')}>{points(c.score)}</div>
-          <div className="text-xs text-muted">points</div>
+          <Standing c={c} best={best} />
           <span className="flex-1 sm:hidden" />
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="h-11 text-label font-medium text-amber">
             {open ? 'Hide details' : 'Details'}
@@ -245,9 +299,7 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: () => api<ProfilesView>('/settings/profiles') });
   const mine = profiles.data?.profiles.filter((p) => p.kind === kind) ?? [];
 
-  const search = useMutation({
-    mutationFn: () => api<CopiesResult>(`${base}/search`, { body: kind === 'tv' ? { season, ...(episode === 'all' ? {} : { episode }) } : {} }),
-  });
+  const search = useLiveSearch(`${base}/search`, kind === 'tv' ? { season, ...(episode === 'all' ? {} : { episode }) } : {});
   const change = useMutation({
     mutationFn: (key: string) => api(`${base}/profile`, { method: 'PUT', body: { profile: key === RULES ? null : key } }),
     onSuccess: async () => {
@@ -268,7 +320,8 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
   const r = search.data;
   const bestId = r?.copies.find((c) => c.accepted)?.id;
   const accepted = sorted(r?.copies.filter((c) => c.accepted) ?? [], sort);
-  const down = sorted(r?.copies.filter((c) => !c.accepted) ?? [], sort);
+  const packs = sorted(r?.copies.filter((c) => c.coversEpisode) ?? [], sort);
+  const down = sorted(r?.copies.filter((c) => !c.accepted && !c.coversEpisode) ?? [], sort);
   const all = sorted(r?.copies ?? [], sort);
   // A Source you paused or set to TV only isn't news; one that's failing is.
   const failed = r?.sources.filter((s) => s.status === 'failed' || (s.status === 'skipped' && !/^(Paused|Not used)/.test(s.message ?? ''))) ?? [];
@@ -370,7 +423,7 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
         <div role="status" className="flex flex-col gap-3">
           <p className="m-0 flex items-center gap-2 text-sm text-soft">
             <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-amber" />
-            Searching your Sources… slow sites can take up to a minute.
+            {search.pending.length ? `Still asking ${search.pending.join(', ')}…` : 'Searching your Sources…'} Copies show up as each one answers.
           </p>
           {!r &&
             [0, 1, 2].map((n) => (
@@ -378,7 +431,7 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
             ))}
         </div>
       )}
-      {search.error && <Notice tone="error">{errMsg(search.error)}</Notice>}
+      {search.error !== null && search.error !== undefined && <Notice tone="error">{errMsg(search.error)}</Notice>}
       {r && (
         <>
           <p className="m-0 text-label text-muted">
@@ -427,6 +480,16 @@ export function CopiesPanel({ kind, titleId, profile, byHand, seasons, start, au
                 <CopyRow key={r.searchId + c.title + i} c={c} best={c.id === bestId} profile={r.profile.name} searchId={r.searchId} />
               ))}
             </ul>
+          )}
+          {!every && packs.length > 0 && (
+            <>
+              <h3 className="m-0 pt-2 text-xs font-normal tracking-[.08em] text-dim uppercase">Whole seasons with this episode · {packs.length}</h3>
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {packs.map((c, i) => (
+                  <CopyRow key={r.searchId + c.title + i} c={c} best={false} profile={r.profile.name} searchId={r.searchId} />
+                ))}
+              </ul>
+            </>
           )}
           {!every && down.length > 0 && (
             <>

@@ -513,6 +513,7 @@ A walk through every iPhone screen and the web's Settings and tools; full write-
 - Search by people, studios & networks, and genres (web Discover and Search, iPhone search scopes); studio/network page `/discover/studio/:kind/:id`, iPhone person and browse screens; cast is tappable.
 - Library opens on All, with Movies and Shows tabs (web and iPhone). Fewer footnotes.
 - Network ids in `NETWORKS` (tmdb.ts) are from memory: check a few against TMDB on the live install.
+- Find copies is live (`POST …/search/live`, server-sent events): copies appear as each Source answers, each step can be sent. Copies show a rank and "Top/Lower quality" instead of raw points (points stay under Why). Season packs that cover a searched episode get their own group and bring the whole season. ⌘K finds people, studios, networks and genres.
 
 ## Milestone 7: iPhone app 🔨 (All four phases built; four stacked PRs open, none merged)
 

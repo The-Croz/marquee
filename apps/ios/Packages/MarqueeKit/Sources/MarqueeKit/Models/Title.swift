@@ -163,6 +163,19 @@ public struct CopyView: Codable, Hashable, Sendable, Identifiable {
     public var rules: [CopyRule]
     public var rejections: [CopyRejection]
     public var accepted: Bool
+    /// Its place among the copies Marquee would take, 1 = best pick; nil when turned down.
+    public var rank: Int?
+    /// "top" (the profile's best quality) or "lower" (a quality it still takes); nil when turned down.
+    public var grade: String?
+    /// A whole-season copy that has the episode you searched for.
+    public var coversEpisode: Bool?
+}
+
+/// One step of a live search: the copies so far, and the Sources still being asked.
+public struct LiveSearchStep: Codable, Hashable, Sendable {
+    public var done: Bool
+    public var pending: [String]
+    public var result: CopiesResult
 }
 
 public struct CopiesResult: Codable, Hashable, Sendable {
