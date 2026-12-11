@@ -19,6 +19,9 @@ export function copyView(d: Decision): CopyView {
     rules: d.rules,
     rejections: d.rejections,
     accepted: d.accepted,
+    rank: null,
+    grade: d.accepted ? (d.tierRank === 0 ? 'top' : 'lower') : null,
+    coversEpisode: d.rejections.length > 0 && d.rejections.every((r) => r.code === 'season_pack'),
     details: { resolution: p.resolution, hdr: p.hdr, codec: p.codec, audio: p.audio, atmos: p.atmos, service: p.service, group: p.group, editions: p.editions, repack: p.repack > 0 || p.proper },
   };
 }

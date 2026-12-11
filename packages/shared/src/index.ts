@@ -862,6 +862,12 @@ export interface CopyView {
   rules: CopyRuleView[];
   rejections: CopyRejection[];
   accepted: boolean;
+  /** Its place among the copies Marquee would take, 1 = best pick; null when turned down. */
+  rank: number | null;
+  /** In plain words: "top" is the profile's best quality, "lower" a quality it still takes. Null when turned down. */
+  grade: 'top' | 'lower' | null;
+  /** A whole-season copy that has the one episode you searched for: turned down only for being a pack. */
+  coversEpisode: boolean;
   /** What the name says, for badges. */
   details: { resolution: number | null; hdr: string[]; codec: string | null; audio: string | null; atmos: boolean; service: string | null; group: string | null; editions: string[]; repack: boolean };
 }
@@ -873,6 +879,16 @@ export interface SourceSearchOutcome {
   results: number;
   ms: number;
   message: string | null;
+}
+
+/** One step of a live search (`POST …/search/live`, server-sent events named "progress"). */
+export interface LiveSearchStep {
+  /** The last step: every Source has answered. */
+  done: boolean;
+  /** Sources still being asked. */
+  pending: string[];
+  /** The copies so far, judged. Each step has its own searchId, so a copy can be sent at once. */
+  result: CopiesResult;
 }
 
 export interface CopiesResult {

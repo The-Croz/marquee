@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CopiesResult, ProfileDetail, ProfilesView } from '@marquee/shared';
+import type { CopiesResult, LiveSearchStep, ProfileDetail, ProfilesView } from '@marquee/shared';
 import { schema } from '../src/db/index.js';
 import { FakeSites, release } from './fakes/sources.js';
 import { call, makeApp, setupAdmin } from './helpers.js';
@@ -48,6 +48,46 @@ describe('Copies we found', () => {
     expect(t.sites.feeds.get('http://tpb.test/api')!.searches!.at(-1)).toMatchObject({ kind: 'movie', tmdbId: 693134 });
   });
 
+  it('live: sends each Source’s copies as it answers, and a copy can be sent before the slow one finishes', async () => {
+    const t = await setup({
+      'http://tpb.test/api': [release('Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX', { size: 25 * GB })],
+      'http://knaben.test/api': [release('Dune.Part.Two.2024.1080p.WEB-DL.DDP5.1.H.264-FLUX', { size: 10 * GB })],
+    });
+    let open!: () => void;
+    t.sites.feeds.get('http://tpb.test/api')!.gate = new Promise<void>((r) => (open = r));
+    const res = await t.app.request(`/api/movies/${t.movie.id}/search/live`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: t.cookie }, body: '{}' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/text\/event-stream/);
+    const reader = res.body!.getReader();
+    const steps: LiveSearchStep[] = [];
+    let text = '';
+    const read = async () => {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        text += new TextDecoder().decode(value);
+        let end;
+        while ((end = text.indexOf('\n\n')) >= 0) {
+          const block = text.slice(0, end);
+          text = text.slice(end + 2);
+          const data = block.split('\n').find((l) => l.startsWith('data:'));
+          if (data) steps.push(JSON.parse(data.slice(5)) as LiveSearchStep);
+          if (steps.length === 1) open();
+        }
+      }
+    };
+    await read();
+    expect(steps[0]).toMatchObject({ done: false, pending: ['tpb.test'] });
+    expect(steps[0]!.result.copies.map((c) => c.title)).toEqual(['Dune.Part.Two.2024.1080p.WEB-DL.DDP5.1.H.264-FLUX']);
+    const last = steps.at(-1)!;
+    expect(last).toMatchObject({ done: true, pending: [] });
+    expect(last.result.copies).toHaveLength(2);
+    expect(last.result.sources.map((s) => s.status)).toEqual(['searched', 'searched']);
+    // The first step's copy can be sent on its own.
+    const sent = await call(t.app, 'POST', '/api/downloads', { searchId: steps[0]!.result.searchId, copyId: '0', anyway: true }, t.cookie);
+    expect(sent.status).not.toBe(404);
+  });
+
   it('uses the title’s own profile', async () => {
     const t = await setup({ 'http://tpb.test/api': [release('Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.H.265-FLUX', { size: 25 * GB })] });
     await call(t.app, 'PUT', `/api/movies/${t.movie.id}/profile`, { profile: 'everyday-hd' }, t.cookie);
@@ -63,6 +103,22 @@ describe('Copies we found', () => {
     expect(body.copies.map((c) => c.accepted)).toEqual([true, false]);
     expect(t.sites.feeds.get('http://eztv.test/api')!.searches!.at(-1)).toMatchObject({ kind: 'tv', tvdbId: 403245, season: 3, episode: 2 });
     expect((await call(t.app, 'POST', `/api/shows/${t.show.id}/search`, {}, t.cookie)).status).toBe(400);
+  });
+
+  it('ranks the copies it would take, grades them in plain words, and marks season packs that cover the episode', async () => {
+    const t = await setup({
+      'http://eztv.test/api': [
+        release('The.Bear.S03E02.2160p.WEB.h265-ETHEL', { size: 4 * GB }),
+        release('The.Bear.S03E02.1080p.WEB.h264-ETHEL', { size: 1.5 * GB }),
+        release('The.Bear.S03.2160p.WEB.h265-ETHEL', { size: 40 * GB }),
+      ],
+    });
+    const body = (await call(t.app, 'POST', `/api/shows/${t.show.id}/search`, { season: 3, episode: 2 }, t.cookie)).body as CopiesResult;
+    const by = (part: string) => body.copies.find((c) => c.title.includes(part))!;
+    expect(by('S03E02.2160p')).toMatchObject({ rank: 1, grade: 'top', coversEpisode: false });
+    expect(by('S03E02.1080p')).toMatchObject({ rank: 2, accepted: true });
+    expect(body.copies.filter((c) => c.accepted).every((c) => c.grade === 'top' || c.grade === 'lower')).toBe(true);
+    expect(by('S03.2160p')).toMatchObject({ accepted: false, rank: null, grade: null, coversEpisode: true });
   });
 
   it('says what to do when there are no Sources, and is admin only', async () => {

@@ -113,9 +113,9 @@ const BEST = 'Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX';
 const HD = 'Dune.Part.Two.2024.1080p.WEB-DL.DDP5.1.H.264-FLUX';
 const REMUX = 'Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.HEVC.TrueHD-FGT';
 
-async function setup(opts: { connect?: boolean; file?: string } = {}) {
+async function setup(opts: { connect?: boolean; file?: string; extra?: ReturnType<typeof release>[] } = {}) {
   const sites = new FakeSites();
-  sites.feed('http://tpb.test/api', { releases: [release(BEST, { size: 25 * GB }), release(HD, { size: 10 * GB }), release(REMUX, { size: 70 * GB })] });
+  sites.feed('http://tpb.test/api', { releases: [release(BEST, { size: 25 * GB }), release(HD, { size: 10 * GB }), release(REMUX, { size: 70 * GB }), ...(opts.extra ?? [])] });
   const qbit = new FakeQbit();
   const fetched: string[] = [];
   const t = makeApp({ trashPresets: true, clients: { torznab: sites.torznab, qbittorrent: (u, n, p) => qbit.as(u, n, p), fetchTorrent: fakeFetchTorrent(fetched) } });
@@ -154,6 +154,17 @@ describe('Download this', () => {
     const list = await call(t.app, 'GET', '/api/downloads', undefined, t.cookie);
     expect(list.body.items).toHaveLength(1);
     expect(list.body.items[0]).toMatchObject({ titleName: 'Dune: Part Two (2024)', titleLink: `/movies/${t.movie.id}`, canControl: true });
+  });
+
+  it('a season pack picked from one episode’s search brings the whole season', async () => {
+    const t = await setup({ extra: [release('The.Bear.S03.2160p.WEB.h265-ETHEL', { size: 40 * GB })] });
+    const show = t.db.insert(schema.series).values({ tmdbId: 136315, tvdbId: 403245, title: 'The Bear', sortTitle: 'bear', year: 2022, profile: 'cinema', addedAt: 0, refreshedAt: 0 }).returning().get();
+    const s = (await call(t.app, 'POST', `/api/shows/${show.id}/search`, { season: 3, episode: 2 }, t.cookie)).body as CopiesResult;
+    const pack = s.copies.find((c) => c.title.startsWith('The.Bear.S03.'))!;
+    expect(pack).toMatchObject({ coversEpisode: true, accepted: false });
+    const res = await t.send({ searchId: s.searchId, copyId: pack.id, anyway: true });
+    expect(res.status).toBe(201);
+    expect(t.db.select().from(schema.downloads).all().at(-1)).toMatchObject({ seriesId: show.id, season: 3, episodes: null });
   });
 
   it('asks first before sending a copy Marquee would turn down', async () => {

@@ -102,7 +102,7 @@ export async function searchTitle(
   deps: { db: Db; sources: SourceService; now: () => number },
   target: SearchTarget,
   /** Use copies a search for the same title brought back this recently (ms), instead of searching again. */
-  opts: { reuseWithinMs?: number } = {},
+  opts: { reuseWithinMs?: number; onProgress?: (p: TitleSearch & { pending: string[] }) => void } = {},
 ): Promise<TitleSearch & { reused?: boolean }> {
   const { db, sources, now } = deps;
   const prep = prepareTitle(db, now, target);
@@ -111,7 +111,24 @@ export async function searchTitle(
     return { ...judgeCopies(db, target, prep, earlier.releases), profile: prep.profile, sources: earlier.sources, reused: true };
   }
   if (!sources.view().sources.some((s) => s.enabled)) throw new HttpError(409, 'no_sources', 'There are no Sources to search yet. Add some in Settings → Sources.');
-  const outcome = await sources.search(prep.query);
+  // Live searches hear each Source as it answers, with the copies so far judged.
+  const soFar: FoundRelease[] = [];
+  const answered: SourceSearchOutcome[] = [];
+  let pending: string[] = [];
+  const onProgress = opts.onProgress;
+  const outcome = await sources.search(
+    prep.query,
+    onProgress && {
+      start: (names) => (pending = names),
+      answered: (o, releases) => {
+        soFar.push(...releases);
+        answered.push(o);
+        const at = pending.indexOf(o.name);
+        if (at >= 0) pending.splice(at, 1);
+        onProgress({ ...judgeCopies(db, target, prep, soFar), profile: prep.profile, sources: [...answered], pending: [...pending] });
+      },
+    },
+  );
   if (outcome.sources.some((s) => s.status === 'searched')) remember(db, target, now(), outcome.releases, outcome.sources);
   const judged = judgeCopies(db, target, prep, outcome.releases);
   // A search where every Source failed found nothing out there; it says nothing about the copies.

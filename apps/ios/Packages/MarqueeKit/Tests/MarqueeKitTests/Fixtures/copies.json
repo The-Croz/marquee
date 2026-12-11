@@ -74,6 +74,9 @@
       ],
       "rejections": [],
       "accepted": true,
+      "rank": 1,
+      "grade": "top",
+      "coversEpisode": false,
       "details": {
         "resolution": 2160,
         "hdr": [
