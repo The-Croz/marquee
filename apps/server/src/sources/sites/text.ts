@@ -34,7 +34,7 @@ const UNITS: Record<string, number> = { b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 
 export function parseBytes(text: string | null | undefined): number | null {
   if (text == null) return null;
   const s = text.replace(/ /g, ' ').trim();
-  const m = /([\d.,]+)\s*([kmgtp]?)(?:i?b|bytes?|o)?\b/i.exec(s);
+  const m = /([\d.,]+)\s*([kmgtp]?)(?:i?b|bytes?|o)?(?![a-z])/i.exec(s);
   if (!m) return null;
   let n = m[1]!;
   if (n.includes('.') && n.includes(',')) n = n.indexOf(',') < n.indexOf('.') ? n.replace(/,/g, '') : n.replace(/\./g, '').replace(',', '.');
